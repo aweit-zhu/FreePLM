@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FreePLM 技術討論</title>
+<meta name="claude:search" content="FreePLM 的技術選擇引導頁，一次討論一題，共四題：平行分支與簽核引擎、JWT 的存放、JWT 的有效時間，以及圖面檔案的硬碟擴充。以天數圖比較依序、會簽與平行分支，並可試算檔案容量，最後複製結果。左側是題目清單，黑白配薄荷綠。Technology decision wizard, architecture decision record.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--field:light-dark(#b8f5d0,#123c2a);--soft:light-dark(#555,#b4b4b4);--line:light-dark(#d4d4d4,#3a3a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,pre,fieldset{margin:0;padding:0}
+h1,.brand{font-family:"Space Grotesk","Noto Sans TC","Microsoft JhengHei",sans-serif;font-weight:700;line-height:1.2}
+h1{font-size:clamp(28px,3.6vw,42px);max-width:22em}h1:focus{outline:0}
+h2{font-size:20px;line-height:1.4}h3{font-size:15px;margin-top:16px}
+.band{padding:clamp(24px,3.4vw,44px) max(4vw,16px)}.in{max-width:1080px;margin:auto}.field{background:var(--field)}
+.sm{font-size:14px}.soft{color:var(--soft)}
+nav{border-bottom:2px solid var(--ink);padding:12px 16px;display:flex;gap:12px;align-items:center}
+.brand{font-size:20px;flex:none}
+#steps{display:none;list-style:none}#pick{flex:1;width:100%}
+#steps button{width:100%;text-align:left;border:0;padding:8px 10px;font-weight:500;line-height:1.4}
+#steps small{display:block;font-size:13px;color:var(--soft);font-weight:400}
+#steps button[aria-current]{background:var(--field);font-weight:700}#steps button[aria-current] small{color:inherit}
+@media(min-width:1000px){body{padding-left:256px}nav{position:fixed;inset:0 auto 0 0;width:256px;display:block;border:0;border-right:2px solid var(--ink);overflow-y:auto;padding:24px 14px}.brand{font-size:24px;padding:0 10px 14px}#steps{display:block}#pick{display:none}}
+button,select,textarea{font:16px/1.4 "Noto Sans TC","Microsoft JhengHei",sans-serif;min-height:44px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0;padding:8px 16px}
+button{font-weight:700;cursor:pointer}.go{background:var(--ink);color:var(--bg)}button:disabled{opacity:.35;cursor:default}
+textarea{width:100%;resize:vertical;border-width:1px;padding:10px}
+:focus-visible{outline:3px solid #14a05a;outline-offset:2px}
+.why{max-width:46em;margin-top:14px}
+fieldset{border:0}
+.ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.op{display:block;border:2px solid var(--line);padding:18px 20px 20px;cursor:pointer}
+.op:hover{border-color:var(--ink)}.op:has(input:checked){border-color:var(--ink);background:var(--field)}
+.op:focus-within{outline:3px solid #14a05a;outline-offset:2px}
+.op .top{display:flex;gap:10px;align-items:flex-start}
+input[type=radio]{width:20px;height:20px;flex:none;margin:4px 0 0;accent-color:var(--ink)}
+.rec{font-size:13px;font-weight:700;background:var(--ink);color:var(--bg);padding:2px 8px;margin-left:auto;flex:none;line-height:1.7}
+.op ul{padding-left:1.15em}.op li{margin-top:3px}
+.flow{list-style:none;display:flex;flex-wrap:wrap;gap:6px 0;margin-top:14px;font-size:14px}
+.flow li{margin:0;border:1px solid var(--ink);background:var(--bg);padding:3px 9px}
+.flow li+li{margin-left:22px;position:relative}.flow li+li::before{content:"→";position:absolute;left:-19px}
+.un{margin-top:16px;padding:12px 20px}
+.gs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 36px;margin-top:8px}
+.gs h2 b{float:right;font-size:26px;line-height:1.1}.gs p{font-size:14px;margin:4px 0 10px;min-height:3.3em}
+.g{display:grid;grid-template-columns:5.2em 1fr;gap:4px 8px;font-size:14px;align-items:center}
+.g i{display:block;position:relative;height:22px;background:linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/10% 100%}
+.g i b{position:absolute;inset:0 auto 0 0;background:var(--ink)}.g .p b{background:light-dark(#14a05a,#58d697)}.g .q b{background:light-dark(#8a8a8a,#8a8a8a)}
+.way{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:8px}.way li{border-top:3px solid var(--ink);padding-top:10px}.way b{display:block}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px 24px;margin-top:10px}.calc input{width:100%;font:16px/1.4 inherit;min-height:44px;padding:6px 10px;border:1px solid var(--ink);background:var(--bg);color:var(--ink)}
+.big{font-size:26px;font-weight:700;line-height:1.3;margin-top:18px}
+.adv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 48px}
+.adv p{margin-top:6px}
+pre{overflow-x:auto;border:1px solid var(--line);padding:14px 16px;font:14px/1.6 ui-monospace,Consolas,monospace;margin-top:12px}
+label.t{display:block;font-weight:700;margin-bottom:6px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.bar .go{margin-left:auto}
+.sum{list-style:none}.sum li{display:grid;grid-template-columns:9em minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--ink)}
+.sum p{grid-column:2}@media(max-width:560px){.sum li{grid-template-columns:minmax(0,1fr) auto}.sum .v{grid-row:2}.sum p{grid-column:1}}
+</style>
+</head>
+<body>
+<nav aria-label="討論題目"><p class="brand">技術討論</p><ol id="steps"></ol><select id="pick" aria-label="選擇題目"></select></nav>
+<main id="main"></main>
+<script>
+{
+/* 示範天數：[名稱, 路線, 開始, 天數] */
+const G=[['依序',10,'一關接一關，前一關完成才輪到下一關。',[['研發主管','',0,1],['採購評估','p',1,1],['報價確認','p',2,3],['樣品測試','q',5,3],['品質判定','q',8,1],['文管確認','',9,1]]],
+['依序加會簽',8,'同一關可以多人同時簽，但全部簽完才進下一關。',[['研發主管','',0,1],['採購評估','p',1,1],['報價確認','p',4,3],['樣品測試','q',1,3],['品質判定','q',4,1],['文管確認','',7,1]]],
+['平行分支',6,'採購和品保各走各的路線，不必互相等待，最後再會合。',[['研發主管','',0,1],['採購評估','p',1,1],['報價確認','p',2,3],['樣品測試','q',1,3],['品質判定','q',4,1],['文管確認','',5,1]]]];
+const V={gantt:()=>'<h2>同一張 ECN，三種簽核方式要幾天？</h2><p class="sm soft">天數為示範。綠色是採購路線，灰色是品保路線，每一格是一天。</p><div class="gs">'+G.map(([n,d,s,a])=>`<div><h2>${n}<b>${d} 天</b></h2><p>${s}</p><div class="g">${a.map(([t,c,x,w])=>`<span>${t}</span><i class="${c}" role="img" aria-label="第 ${x+1} 天開始，共 ${w} 天"><b style="left:${x*10}%;width:${w*10}%"></b></i>`).join('')}</div></div>`).join('')+'</div>',
+jwt:()=>'<h2>你提的 Filter 做法：每次請求都會檢查</h2><ol class="way">'+[['1. 帶上 JWT','瀏覽器送出請求'],['2. 驗證簽章與期限','不正確就拒絕'],['3. Filter 查帳號','是否啟用、權杖是否已作廢、目前有哪些權限'],['4. 執行或拒絕','停用的帳號從下一次請求起就被擋下']].map(x=>`<li><b>${x[0]}</b>${x[1]}</li>`).join('')+'</ol>',
+disk:()=>'<h2>先估算每年需要多少容量</h2><div class="calc"><label for="c1">每月上傳檔案數<input id="c1" type="number" min="0" value="500"></label><label for="c2">平均每個檔案（MB）<input id="c2" type="number" min="0" value="10"></label><label for="c3">可用硬碟空間（GB）<input id="c3" type="number" min="0" value="500"></label></div><p class="big" id="cr" role="status"></p><p class="sm soft">數字為示範，可以改成你的情況。改版但沒有換檔案時，只會沿用原檔，不會重複佔用空間。備份需要另外的空間。</p>'};
+const calc=()=>{if(!document.getElementById('c1'))return;const [a,b,c]=['c1','c2','c3'].map(i=>Math.max(0,+document.getElementById(i).value||0)),y=a*b*12/1024;document.getElementById('cr').textContent=y?`每年約 ${y.toFixed(y<10?1:0)} GB，大約可以使用 ${(c/y).toFixed(1)} 年`:'請輸入檔案數與大小'};
+const Q=[
+{k:'平行分支',q:'簽核需要「平行分支」嗎？',viz:'gantt',why:'平行分支是指單據同時走兩條以上的路線，每條路線都有自己的多個關卡，各自前進，最後再會合。它和「會簽」不同：會簽是同一關由多人一起簽。',
+ o:[{n:'依序加會簽，自己開發',rec:1,s:'同一關可以多人同時簽，不做平行分支',f:['研發主管','採購與品保會簽','文管確認'],g:['採購和品保已經可以同時簽核','流程畫面是一條清單，容易設定與理解','核准與零件發行能一起成功或一起取消'],b:['各部門有多個連續關卡時，要等同一階段全部完成']},
+  {n:'需要平行分支，自己開發',s:'流程可以分成幾條路線，再會合',f:['研發主管','採購路線與品保路線','會合後文管確認'],g:['各部門互不等待，時間最短','不必學習額外的流程引擎'],b:['一條路線退回時，另一條要停止還是繼續，必須另訂規則','設定畫面與測試都會明顯變複雜']},
+  {n:'需要平行分支，用 Flowable',s:'採用現成的流程引擎',f:['畫 BPMN 流程','Flowable 執行','會合後發行'],g:['已支援平行分支與更複雜的流程'],b:['要學習 BPMN，並維護引擎的資料表','拖拉設定畫面仍要自己轉換格式','退回時的規則一樣要自己決定']}],
+ a:'選依序加會簽，自己開發。多數情況用會簽就能同時簽核。只有各部門內部還有好幾個連續關卡，而且等待時間很重要時，才需要平行分支。',c:'中到高：流程設定、進行中的單據與設定畫面都要調整。'},
+{k:'JWT 存放',q:'瀏覽器要把 JWT 放在哪裡？',viz:'jwt',why:'採用 JWT 加 Filter 後，停用帳號可以立即生效。接下來要決定權杖放在哪裡，這會影響被竊取的風險。',
+ o:[{n:'HttpOnly Cookie',rec:1,s:'由瀏覽器保管，網頁程式讀不到',f:['登入','伺服器寫入 Cookie','瀏覽器自動附上'],g:['即使網頁被植入惡意程式，也無法直接讀走權杖','前端不必處理權杖'],b:['要加上防止跨站請求偽造（CSRF）的機制','之後做手機 App 時，要另外支援從標頭傳送']},
+  {n:'localStorage + 標頭',s:'前端保存，每次請求放進 Authorization 標頭',f:['登入','前端保存權杖','每次放進標頭'],g:['做法直接，手機 App 與其他系統也能使用相同方式','不會自動附上，較沒有 CSRF 問題'],b:['網頁一旦被植入惡意程式，權杖就可能被偷走']}],
+ a:'選 HttpOnly Cookie。FreePLM 第一版只有網頁，而且保存的是公司圖面，降低權杖被竊取的風險比較重要。',c:'低：只影響登入模組與前端的請求設定。'},
+{k:'JWT 期限',q:'一次登入可以維持多久？',why:'一般使用 JWT 時，會搭配短效權杖和更新權杖，因為權杖發出後不容易收回。你的 Filter 每次都會檢查帳號，所以可以採用比較簡單的做法。',
+ o:[{n:'單一權杖，8 小時',rec:1,s:'大約一個工作天，到期重新登入',f:['早上登入','8 小時內有效','到期重新登入'],g:['做法最簡單，沒有更新流程','停用帳號、登出與改密碼都由 Filter 立即作廢'],b:['工作超過 8 小時要重新登入，未儲存的內容要先保留','權杖被竊取時，在作廢或到期前都能使用']},
+  {n:'短效權杖 + 更新權杖',s:'例如 15 分鐘，到期自動換新',f:['登入','15 分鐘到期','自動換新'],g:['短效權杖外流時，可用時間很短','使用者可以維持較長的登入狀態'],b:['要處理更新、重複更新與更新權杖的保存','因為 Filter 已逐次檢查，增加的好處較少']}],
+ a:'選單一權杖，8 小時。登出時把該權杖作廢；停用帳號或變更密碼時，讓該帳號的所有權杖失效。',c:'低：影響集中在登入模組。'},
+{k:'硬碟擴充',q:'硬碟快滿時，要如何擴充？',viz:'disk',why:'圖面和規格書會一直增加，而且舊版不能刪除。所以一開始就要決定擴充方式，避免日後搬移大量檔案。',
+ o:[{n:'可增加多個儲存位置',rec:1,s:'快滿時加一顆硬碟，新檔案改存到新位置',f:['位置 A 快滿','管理員加入位置 B','新檔案存到 B'],g:['舊檔案不必搬移，擴充時不影響使用','新位置可以是硬碟，也可以是 NAS 資料夾','容量不足時可提前通知管理員'],b:['每個檔案要記錄存在哪個位置','備份必須涵蓋所有位置']},
+  {n:'單一位置，由系統管理人員擴充',s:'以 NAS 或可擴充磁碟處理，程式不必管',f:['單一資料夾','擴充磁碟容量','繼續使用'],g:['程式最簡單','容量與備份由既有的設備管理'],b:['一定要有可擴充的磁碟或 NAS','一般硬碟滿了，仍要停機搬移檔案']},
+  {n:'S3 相容的物件儲存',s:'交給雲端或專門的儲存服務',f:['上傳','物件儲存','依用量擴充'],g:['使用雲端服務時，幾乎不必擔心容量','適合日後公開展示站'],b:['雲端依用量收費','自己架設時，硬碟擴充仍要自己處理']}],
+ a:'選可增加多個儲存位置，並在使用量達到 80% 時通知管理員。這個做法也保留了彈性，日後可以加入物件儲存作為新的位置。',c:'低到中：先記錄每個檔案的位置，之後就容易調整。'}];
+const N=Q.length,$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),KEY='freeplm-tech-2';
+let st={i:0,v:{},m:{}};
+const okState=x=>x&&typeof x=='object'&&x.v&&x.m;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const label=n=>{const v=st.v[n];return v===undefined?'尚未選擇':v=='?'?'想再討論':Q[n].o[v]?.n||'尚未選擇'};
+const text=()=>'FreePLM 技術討論結果（第二輪）\n'+Q.map((x,n)=>{const v=st.v[n],r=x.o[v]?.rec;return `${n+1}. ${x.k}：${label(n)}${r?'（照建議）':''}${st.m[n]?.trim()?'\n   意見：'+st.m[n].trim():''}`}).join('\n');
+const nav=()=>{const L=[...Q.map((x,n)=>[x.k,label(n)]),['討論結果',`已選 ${Object.keys(st.v).length} / ${N} 題`]];
+ $('steps').innerHTML=L.map(([a,b],n)=>`<li><button data-go="${n}"${n==st.i?' aria-current="step"':''}>${n<N?n+1+'. ':''}${a}<small>${esc(b)}</small></button></li>`).join('');
+ $('pick').innerHTML=L.map(([a,b],n)=>`<option value="${n}"${n==st.i?' selected':''}>${n<N?n+1+'. ':''}${a}：${esc(b)}</option>`).join('')};
+const step=n=>{const x=Q[n];return `<section class="band field"><div class="in"><p class="sm">第 ${n+1} 題，共 ${N} 題：${x.k}</p><h1 tabindex="-1" id="h">${x.q}</h1><p class="why">${x.why}</p></div></section>${x.viz?`<section class="band" style="padding-bottom:0"><div class="in">${V[x.viz]()}</div></section>`:''}
+<section class="band"><div class="in"><fieldset><legend class="sm soft" style="padding:0 0 10px">選一個你想採用的做法</legend><div class="ops">${x.o.map((o,j)=>`<label class="op"><span class="top"><input type="radio" name="op" id="q${n}-${j}" value="${j}"${st.v[n]===j?' checked':''}><span><h2>${o.n}</h2><span class="sm">${o.s}</span></span>${o.rec?'<span class="rec">建議</span>':''}</span><ol class="flow">${o.f.map(s=>`<li>${s}</li>`).join('')}</ol><h3>好處</h3><ul>${o.g.map(s=>`<li>${s}</li>`).join('')}</ul><h3>要付出的代價</h3><ul>${o.b.map(s=>`<li>${s}</li>`).join('')}</ul></label>`).join('')}</div>
+<label class="op un"><span class="top"><input type="radio" name="op" id="q${n}-x" value="?"${st.v[n]=='?'?' checked':''}><span>我還不確定，想再討論</span></span></label></fieldset></div></section>
+<section class="band" style="padding-top:0"><div class="in"><div class="adv"><div><h2>我的建議</h2><p>${x.a}</p></div><div><h2>之後要換的代價</h2><p>${x.c}</p></div></div>${x.code?`<h2 style="margin-top:28px">不論選哪一種，都需要的查詢</h2><pre>${esc(x.code)}</pre>`:''}
+<div style="margin-top:28px"><label class="t" for="memo">你的想法或問題（選填）</label><textarea id="memo" rows="3">${esc(st.m[n]||'')}</textarea></div>
+<div class="bar"><button data-go="${n-1}"${n?'':' disabled'}>上一題</button><button class="go" data-go="${n+1}">${n==N-1?'查看結果':'下一題'}</button></div></div></section>`};
+const done=()=>{const left=Q.filter((x,n)=>st.v[n]===undefined).length;return `<section class="band field"><div class="in"><h1 tabindex="-1" id="h">${left?`還有 ${left} 題沒有選擇`:'四題都討論完了'}</h1><p class="why">複製下方結果，貼回對話給我。可以先回覆一部分，其餘下次再討論。</p><div class="bar"><button class="go" id="copy" style="margin-left:0">複製結果</button><span id="msg" role="status" style="align-self:center"></span></div></div></section>
+<section class="band"><div class="in"><ul class="sum">${Q.map((x,n)=>`<li><b>${n+1}. ${x.k}</b><span class="v">${esc(label(n))}</span><button data-go="${n}" aria-label="修改第 ${n+1} 題 ${x.k}">修改</button>${st.m[n]?.trim()?`<p class="sm">意見：${esc(st.m[n])}</p>`:''}</li>`).join('')}</ul>
+<label class="t" for="out" style="margin-top:28px">要貼回對話的內容</label><textarea id="out" rows="${N+3}" readonly>${esc(text())}</textarea></div></section>`};
+const draw=f=>{nav();$('main').innerHTML=st.i<N?step(st.i):done();calc();if(f){scrollTo(0,0);$('h').focus({preventScroll:true})}};
+const go=n=>{st.i=Math.max(0,Math.min(N,n));save();draw(1)};
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go!==undefined)return go(+b.dataset.go);
+ if(b.id=='copy'){let ok=1;try{await navigator.clipboard.writeText(text())}catch(x){ok=0;$('out').focus();$('out').select()}$('msg').textContent=ok?'已複製，可以貼回對話':'請按 Ctrl+C 複製下方已選取的內容'}});
+document.addEventListener('change',e=>{if(e.target.name=='op'){st.v[st.i]=e.target.value=='?'?'?':+e.target.value;save();nav()}if(e.target.id=='pick')go(+e.target.value)});
+document.addEventListener('input',e=>{if(/^c[123]$/.test(e.target.id))calc();if(e.target.id=='memo'){st.m[st.i]=e.target.value;save()}});
+const start=d=>{let x=d;if(!okState(x))try{x=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(okState(x))st={i:Math.max(0,Math.min(N,x.i|0)),v:x.v,m:x.m};draw()};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# 機密與本機設定
+.env
+.claude/settings.local.json
+
+# 後端
+target/
+*.class
+
+# 前端
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# 執行資料
+/data/
+*.log
+
+# 編輯器與系統
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

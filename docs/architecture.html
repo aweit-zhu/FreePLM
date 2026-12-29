@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FreePLM 架構設計</title>
+<meta name="claude:search" content="FreePLM 第一版的架構設計頁。開頭是整體功能總覽，以圖說明功能區塊、共用與專用零件、產品與專案的生命週期及團隊、出庫入庫與版本、Item Change、BOM Apply、EC 與 Document Change 等可設定的單據、變更主流程、單據狀態、資料庫欄位與角色權限，並有可操作的搜尋與拖拉簽核流程示範。每個模組、建議功能與待確認事項都能標示可以或要調整，再複製結果。黑白配薄荷綠。Architecture review, database schema, approval flow designer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--field:light-dark(#b8f5d0,#123c2a);--soft:light-dark(#555,#b4b4b4);--line:light-dark(#d4d4d4,#3a3a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}
+.in{max-width:1240px;margin:auto}
+.field{background:var(--field)}
+h1,h2,h3,p,figure,ol,ul{margin:0}
+h1,h2{font-family:"Space Grotesk","Noto Sans TC","Microsoft JhengHei",sans-serif;font-weight:700;line-height:1.15}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:10px}
+h3{font-size:19px;line-height:1.35}
+.lead{max-width:44em;margin-top:14px}
+.soft{color:var(--soft)}
+small,.sm{font-size:14px}
+.scroll{overflow-x:auto}
+#nav{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:2px solid var(--ink)}
+#menu{width:100%;border:0;text-align:left;padding:0 16px}
+#tree{display:none;padding:4px 16px 20px;max-height:75vh;overflow-y:auto}#nav.open #tree{display:block}
+#tree a{display:block;color:inherit;text-decoration:none;padding:7px 10px;line-height:1.45}
+#tree a:hover{text-decoration:underline;text-underline-offset:4px}
+#tree a[aria-current]{background:var(--field);font-weight:700}
+#tree summary{cursor:pointer;font-weight:700;padding:10px 0 6px}
+#tree details a{margin-left:7px;border-left:1px solid var(--line);padding-left:16px}
+#tree .top{font-weight:700;padding-left:0}#tree .top[aria-current]{padding-left:10px}
+.brand{display:none}
+@media(min-width:1000px){html{scroll-padding-top:0}body{padding-left:248px}
+#nav{position:fixed;inset:0 auto 0 0;width:248px;border:0;border-right:2px solid var(--ink);overflow-y:auto;padding:24px 16px}
+#menu{display:none}#tree{display:block;padding:0;max-height:none;overflow:visible}
+.brand{display:block;font:700 24px/1.2 "Space Grotesk",sans-serif;margin-bottom:16px}}
+@media(max-width:1200px){.item{grid-template-columns:minmax(0,1fr)!important}.tool{grid-template-columns:minmax(0,1fr)!important}}
+@media print{#nav{display:none}body{padding:0}}
+.map{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:34px;border-top:3px solid var(--ink)}
+.map>li{padding:16px 20px 6px;border-left:1px solid var(--ink)}.map>li:first-child{padding-left:0;border-left:0}
+.map h3{font-size:24px}.map p{font-size:15px;margin:4px 0 14px;min-height:3.2em}
+.map ul{list-style:none;padding:0}.map ul li{font-weight:700;padding:8px 0;border-top:1px solid var(--ink)}
+@media(max-width:860px){.map{grid-template-columns:repeat(2,minmax(0,1fr))}.map>li{padding:16px 16px 20px}.map>li:nth-child(odd){padding-left:0;border-left:0}.map>li:nth-child(n+3){border-top:3px solid var(--ink)}}
+figure{margin-top:24px}
+figure svg{display:block;width:100%;min-width:780px;height:auto}
+figcaption{font-size:14px;margin-top:12px;max-width:60em}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 48px;margin-top:28px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.two ol{padding-left:1.4em}.two li{margin-top:6px}
+table{border-collapse:collapse;width:100%;min-width:760px;margin-top:20px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:center}
+thead th{border-bottom:3px solid var(--ink);font-size:14px}
+th.name{text-align:left;background:var(--bg);position:sticky;left:0;font-weight:500}
+td b{display:inline-block;width:14px;height:14px;background:var(--ink);border-radius:50%}
+td i{font-style:normal;font-size:13px}
+.item{display:grid;grid-template-columns:200px minmax(0,1fr) 270px;gap:12px 32px;padding:22px 0;border-top:1px solid var(--ink)}
+.item ul{padding-left:1.15em}.item li{margin-bottom:3px}
+.item .sm{margin-top:8px}
+@media(max-width:960px){.item{grid-template-columns:minmax(0,1fr)}}
+.item.plain{grid-template-columns:minmax(0,1fr) minmax(0,3fr)}@media(max-width:800px){.item.plain{grid-template-columns:minmax(0,1fr)}}
+.vote{display:flex;gap:8px;margin-bottom:8px}
+button{font:700 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.vote button{flex:1}
+button[aria-pressed=true],.go{background:var(--ink);color:var(--bg)}
+textarea{width:100%;font:16px/1.5 inherit;font-family:inherit;padding:8px 10px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);resize:vertical}
+:focus-visible{outline:3px solid #14a05a;outline-offset:2px}
+select,input{font:16px/1.4 inherit;font-family:inherit;min-height:44px;padding:0 10px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);width:100%;border-radius:0}
+label{font-size:14px;display:block}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:24px 0 36px;border-top:3px solid var(--ink)}
+.cmp div{padding:14px 20px 16px 0}.cmp div+div{padding-left:20px;border-left:1px solid var(--ink)}
+.cmp .pick{background:var(--field)}
+.tool{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:32px;border-top:3px solid var(--ink);padding-top:20px;margin-top:18px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.bar label{flex:1 1 200px}
+#steps{list-style:none;padding:0;margin:16px 0}
+#steps li{display:grid;grid-template-columns:28px repeat(2,minmax(0,1fr)) auto;gap:8px 12px;align-items:end;border:2px solid var(--ink);padding:12px;margin-bottom:22px;position:relative;background:var(--bg)}
+#steps li:not(:last-child)::after{content:"";position:absolute;left:50%;top:100%;height:24px;border-left:2px solid var(--ink)}
+#steps li.over{background:var(--field)}
+.grip{cursor:grab;grid-row:span 2;align-self:stretch;display:grid;place-items:center;font-size:22px;user-select:none}
+.mv{display:flex;gap:4px;grid-row:span 2;flex-direction:column}.mv button{padding:0 10px;font-size:14px}
+.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;grid-column:2/4}
+.trio label:first-child{grid-column:auto}
+#path{padding-left:1.3em}#path li{margin:8px 0}#path .skip{opacity:.65;text-decoration:line-through}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}.chk input{width:20px;min-height:20px;accent-color:#14a05a}
+#warn{font-weight:700;margin-top:12px}
+.grp{border-top:3px solid var(--ink)}
+.grp summary{cursor:pointer;font-weight:700;font-size:19px;padding:12px 0;min-height:44px}
+.tbls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;padding:6px 0 32px;align-items:start}
+.tbls h3 code{font-size:17px}.tbls table{min-width:0;margin-top:6px;font-size:14px}
+.tbls td{text-align:left;padding:5px 8px 5px 0;vertical-align:top;overflow-wrap:anywhere}
+.tbls td:nth-child(1){width:36%}.tbls td:nth-child(2){width:22%;color:var(--soft)}
+code{font-family:Consolas,Menlo,monospace;font-size:14px}mark{background:var(--field);color:inherit;padding:0 5px}
+@media(max-width:860px){.cmp,.tool,.tbls{grid-template-columns:minmax(0,1fr)}.cmp div,.cmp div+div{border-left:0;border-bottom:1px solid var(--ink);padding:14px 10px}}
+@media(max-width:560px){#steps li{grid-template-columns:24px minmax(0,1fr)}#steps li>label,.trio{grid-column:2}.grip{grid-row:span 4}.mv{grid-column:2;grid-row:auto;flex-direction:row}}
+#scope,#forms,#search,#guard{--bg:light-dark(#0b0b0b,#f2f2f2);--ink:light-dark(#fff,#0b0b0b);--line:light-dark(#4a4a4a,#bbb);background:var(--bg);color:var(--ink)}
+#forms{--field:light-dark(#123c2a,#b8f5d0)}
+#forms table{min-width:0;margin-top:8px}#forms th,#forms td{text-align:left}
+#guard{--field:light-dark(#123c2a,#b8f5d0)}#guard td:last-child{white-space:normal}
+#search{--field:light-dark(#123c2a,#b8f5d0)}
+#search table{min-width:0;margin-top:8px;table-layout:fixed}#search th,#search td{text-align:left;overflow-wrap:anywhere}
+#search td:first-child{width:34%}#search td:last-child{width:24%}#fq{font-size:20px;min-height:56px}
+.sbar{display:grid;grid-template-columns:minmax(0,1fr) 180px 180px;gap:12px;margin-top:22px;align-items:end}
+@media(max-width:700px){.sbar{grid-template-columns:repeat(2,minmax(0,1fr))}.sbar label:first-child{grid-column:1/-1}}
+table.lt{min-width:0;margin-top:8px}.lt th,.lt td{text-align:left;vertical-align:top}.lt td:first-child{font-weight:700}
+.cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px;border-top:3px solid var(--ink);padding-top:20px;margin-top:16px}
+.cfg h3{margin-bottom:8px}.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#num-out{font:700 clamp(24px,3.4vw,38px)/1.2 "Space Grotesk",sans-serif;margin:10px 0 2px;overflow-wrap:anywhere}
+.chain{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center}.chain span{border:2px solid var(--ink);padding:5px 12px;font-weight:700}.chain .end{border-style:dashed;font-weight:400}
+@media(max-width:760px){.cfg{grid-template-columns:minmax(0,1fr)}}
+#scope table{min-width:0;margin-top:12px}#scope th,#scope td{text-align:left}#scope td:last-child{font-weight:700;white-space:nowrap}
+.sum{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;justify-content:space-between}
+.sum strong{font:700 44px/1 "Space Grotesk",sans-serif}
+#out{margin-top:18px;min-height:150px}
+</style>
+</head>
+<body>
+
+<nav id="nav" aria-label="章節"><button id="menu" type="button" aria-expanded="false" aria-controls="tree">☰ 選單</button>
+<p class="brand">FreePLM</p>
+<div id="tree"><details open><summary>總覽</summary><a href="#system">功能區塊</a><a href="#features">功能清單</a></details>
+<details open><summary>產品資料</summary><a href="#scope">共用與專用</a><a href="#life">生命週期與團隊</a><a href="#version">版本與出入庫</a><a href="#guard">料號與 BOM 把關</a></details>
+<details open><summary>單據與簽核</summary><a href="#kinds">變更單據</a><a href="#states">單據狀態</a><a href="#forms">單據設定</a><a href="#approval">簽核流程</a></details>
+<details open><summary>系統與設定</summary><a href="#search">搜尋</a><a href="#roles">角色權限</a><a href="#settings">設定頁面</a><a href="#data">DB 設計</a><a href="#rules">其他規則</a></details>
+</div></nav>
+
+<header class="band field"><div class="in">
+<h1>FreePLM 架構設計</h1>
+<p class="lead">把產品、零件、BOM 與圖面放在同一個地方管理，清楚知道目前該用哪一版、誰改過、誰核准。</p>
+<ol class="flow map">
+<li><h3>建立資料</h3><p>每個產品由哪些資料組成</p><ul><li>產品與專案</li><li>生命週期與團隊</li><li>零件（共用、專用）</li><li>BOM 與替代料</li><li>文件與圖面</li><li>供應商</li></ul></li>
+<li><h3>修改與版本</h3><p>一次一人修改，過程都留下版本</p><ul><li>出庫與入庫</li><li>小版本歷程</li><li>版本比對與回復</li><li>狀態管理</li></ul></li>
+<li><h3>送單與簽核</h3><p>核准後才能成為正式版本</p><ul><li>Item Change</li><li>BOM Apply</li><li>Document Change</li><li>EC 變更</li><li>自訂單據與簽核流程</li></ul></li>
+<li><h3>發行與使用</h3><p>查得到現行版本，也追得到來源</p><ul><li>全域與進階搜尋</li><li>多階 BOM 展開與反查</li><li>儀表板與通知</li><li>Excel 匯入匯出</li><li>稽核紀錄</li></ul></li>
+</ol>
+<p class="sm" style="margin-top:18px">目前沒有待你審核的項目。系統尚未開始實作。</p>
+</div></header>
+
+<main>
+<section class="band" id="system"><div class="in">
+<h2>一個後端程式，18 個功能模組</h2>
+<p>一張 ECN 可能同時發行零件、BOM 與文件，全部成功或全部不生效，所以放在同一個程式與同一個資料庫，不拆成微服務。</p>
+<figure><div class="scroll"><svg id="sys" viewBox="0 0 1160 500" role="img" aria-label="瀏覽器經 Nginx 呼叫 Spring Boot 後端，後端分為四層模組，並存取 PostgreSQL 與檔案空間"></svg></div>
+<figcaption>後端的上層模組會使用下層模組；例如 ECN 會用到零件、BOM、文件與登入權限。版本控管由零件、BOM 與文件共用。以 Docker Compose 在本機一次啟動；檔案下載也必須經過後端檢查登入身分。</figcaption></figure>
+</div></section>
+
+<section class="band" id="scope"><div class="in">
+<h2>零件分成「共用」與「產品專用」</h2>
+<p class="lead">每個零件都標示歸屬。共用零件任何產品都能用；專用零件要指定一個或多個產品，系統會阻擋其他產品的 BOM 使用它。</p>
+<figure><div class="scroll"><svg id="own" viewBox="0 0 1160 390" role="img" aria-label="兩個產品各有專用的主機板與外殼，並共同使用電源模組與螺絲"></svg></div>
+<figcaption>示意資料。修改共用的電源模組會同時影響兩個產品，ECR 會自動列出；修改溫控主機板則只影響智慧溫控器。</figcaption></figure>
+<div class="two">
+<div><h3>建立 BOM 時的檢查</h3><table><thead><tr><th>上層零件</th><th>要加入的零件</th><th>結果</th></tr></thead><tbody>
+<tr><td>甲產品專用</td><td>共用</td><td>可以</td></tr>
+<tr><td>甲產品專用</td><td>甲產品專用</td><td>可以</td></tr>
+<tr><td>甲產品專用</td><td>甲、乙產品專用</td><td>可以</td></tr>
+<tr><td>甲產品專用</td><td>乙產品專用</td><td>阻擋</td></tr>
+<tr><td>甲、乙產品專用</td><td>甲產品專用</td><td>阻擋</td></tr>
+<tr><td>共用</td><td>任何專用零件</td><td>阻擋</td></tr></tbody></table>
+<p class="sm" style="margin-top:10px">替代料與 Excel 匯入套用相同規則。被阻擋時，可以把零件改為共用，或增加適用產品。</p></div>
+<div><h3>產品與專案的分工</h3><ol>
+<li><b>產品</b>是長期存在的型號，記錄一至多個成品料號，有自己的生命週期與團隊</li>
+<li><b>專案</b>是有起訖時間的開發工作，可以對應多個產品；一個產品也可以經歷多個專案</li>
+<li>零件歸屬掛在產品上。專案結束後，零件歸屬不受影響</li>
+<li>專案頁列出旗下產品的專用零件、共用零件與進行中的變更單據</li>
+<li>料號不含產品代碼，專用改為共用時不必換料號</li>
+<li>專案管理階段、團隊與審查，不做甘特圖與工時</li></ol></div></div>
+</div></section>
+
+<section class="band field" id="life"><div class="in">
+<h2>產品與專案各有生命週期和團隊</h2>
+<p>階段決定現在可以做什麼，團隊決定由誰來做。階段名稱與順序可以由管理員設定，以下是建議的預設值。</p>
+<figure><h3>產品生命週期</h3><div class="scroll"><svg id="lc1" viewBox="0 0 1160 100" role="img" aria-label="產品由概念、開發、試產、量產到停產"></svg></div></figure>
+<figure><h3>專案生命週期</h3><div class="scroll"><svg id="lc2" viewBox="0 0 1160 100" role="img" aria-label="專案由提案、規劃、EVT、DVT、PVT 到結案"></svg></div>
+<figcaption>每個箭頭都是一次階段審查，通過後才進入下一階段。專案另外可以暫停或取消。產品與專案的階段各自推進，專案結案不會改變產品階段。</figcaption></figure>
+<div class="two">
+<div><h3>產品階段的影響</h3><table class="lt"><thead><tr><th>階段</th><th>系統規則</th></tr></thead><tbody>
+<tr><td>概念、開發</td><td>用 Item Change、BOM Apply、Document Change 發行與修改</td></tr>
+<tr><td>試產</td><td>預設與開發相同，也可以設定為提早走 EC</td></tr>
+<tr><td>量產</td><td>相關變更一律走 EC</td></tr>
+<tr><td>停產</td><td>不再接受新設計，列出專用零件供評估停用；維修需要的變更仍走 EC</td></tr></tbody></table></div>
+<div><h3>階段審查怎麼進行</h3><ol>
+<li>由專案經理或產品經理開「階段審查單」，選擇目標階段</li>
+<li>系統自動檢查，例如專用零件、BOM 與必要圖面是否已發行</li>
+<li>其他項目由負責人勾選並附上文件，例如測試報告</li>
+<li>必要項目沒通過就不能送簽；其餘未完成項目須說明原因</li>
+<li>簽核通過後，系統自動推進階段並通知團隊</li>
+<li>退回前一階段也用同一張單，並須填寫原因</li></ol></div>
+<div><h3>團隊角色</h3><table class="lt"><thead><tr><th>角色</th><th>在團隊中負責</th></tr></thead><tbody>
+<tr><td>專案經理</td><td>專案成員、階段審查、進度</td></tr>
+<tr><td>產品經理</td><td>產品成員、量產後的變更決定</td></tr>
+<tr><td>研發主管</td><td>審核變更單據</td></tr>
+<tr><td>研發成員</td><td>編輯專用零件、BOM 與圖面</td></tr>
+<tr><td>品保、採購、製造、文管代表</td><td>參與審查與簽核</td></tr>
+<tr><td>一般成員</td><td>接收通知，不能編輯</td></tr></tbody></table>
+<p class="sm" style="margin-top:10px">角色名稱可以增加，一人可以兼任多個角色，也可以同時參加多個團隊。</p></div>
+<div><h3>系統角色與團隊角色一起判斷</h3><ol>
+<li><b>系統角色</b>決定你在公司裡會做什麼，例如研發工程師可以編輯零件</li>
+<li><b>團隊角色</b>決定你負責哪些產品與專案</li>
+<li>編輯專用零件、BOM 與相關文件時，兩者都要符合</li>
+<li>共用零件不屬於任何團隊，只看系統角色</li>
+<li>檢視不受團隊限制，所有登入者都看得到</li>
+<li>簽核人一律由團隊角色決定，系統角色不參與簽核</li></ol></div>
+</div>
+<h3 style="margin-top:32px">成員怎麼異動</h3>
+<p>研發主管建立產品或專案並指派經理，之後由經理維護成員。每位成員有加入與離開日期，歷史紀錄會保留。成員離開時，系統列出他尚未入庫的資料、待簽案件與執行項目，處理完或改派後才能移除。</p>
+</div></section>
+
+<section class="band" id="version"><div class="in">
+<h2>先出庫再修改，入庫就留下版本</h2>
+<p>這裡的出庫、入庫是指資料的簽出與簽入，不是倉庫庫存。零件、BOM 與文件各自有版次，可以分別出庫，做法相同。</p>
+<figure><div class="scroll"><svg id="ver" viewBox="0 0 1160 210" role="img" aria-label="A.1、A.2、A.3 依序由出庫修改後入庫產生，經單據簽核發行為 A 版，改版後從 B.1 開始"></svg></div></figure>
+<figure><div class="scroll"><svg id="lock" viewBox="0 0 1160 190" role="img" aria-label="草稿在庫與出庫中兩種狀態的切換"></svg></div>
+<figcaption>別人在出庫期間仍可查看，但看到的是上一次入庫的內容。沒有修改就入庫，不會產生新的小版本。</figcaption></figure>
+<div class="two">
+<div style="grid-column:1/-1"><h3>比較零件版本差異</h3><p class="sm">示範：PWR-0001 電源模組，A 版與 B 版。預設只顯示有差異的項目。</p>
+<table class="lt"><thead><tr><th>項目</th><th>A 版</th><th>B 版</th></tr></thead><tbody>
+<tr><td>規格</td><td>輸出 5V 2A</td><td><mark>輸出 5V 3A</mark></td></tr>
+<tr><td>BOM：降壓晶片</td><td>LM2596，用量 1</td><td><mark>TPS54331，用量 1</mark></td></tr>
+<tr><td>BOM：輸出電容</td><td>用量 1</td><td><mark>用量 2</mark></td></tr>
+<tr><td>文件：電路圖</td><td>DOC-0045 A 版</td><td><mark>DOC-0045 B 版</mark></td></tr></tbody></table>
+<p class="sm" style="margin-top:10px">零件、BOM 與文件各有版次，所以比較大版次時，BOM 與文件採用該零件版次生效當天的有效版本。也可以單獨比較 BOM 或文件的任兩個版本。</p></div>
+<div><h3>三種狀態分開顯示</h3><table style="min-width:0"><thead><tr><th style="text-align:left">種類</th><th style="text-align:left">可能的值</th></tr></thead><tbody>
+<tr><td style="text-align:left">版次狀態</td><td style="text-align:left">草稿 → 審核中 → 已發行</td></tr>
+<tr><td style="text-align:left">出庫狀態</td><td style="text-align:left">在庫、出庫中（限草稿）</td></tr>
+<tr><td style="text-align:left">生效狀態</td><td style="text-align:left">待生效 → 現行 → 已被取代（限已發行）</td></tr></tbody></table>
+<p class="sm" style="margin-top:10px">停用標示在整個零件、BOM 或文件上，不屬於某一版。生效狀態依日期自動判斷，不需要人工切換。</p></div>
+<div><h3>什麼時候不能出庫或入庫</h3><ol>
+<li>別人已經出庫：顯示出庫者與時間</li>
+<li>版次在審核中：須先退回或撤回</li>
+<li>版次已發行：不能直接出庫原版，要先建立變更單據產生下一版草稿</li>
+<li>入庫檢查沒通過：保留你的修改，修正後再入庫</li>
+<li>單據內還有項目出庫中：不能送簽，並列出是誰</li></ol></div></div>
+<h3 style="margin-top:32px">按下「出庫」會發生什麼</h3>
+<p>零件、BOM 與文件的清單和明細頁都有出庫按鈕，並顯示目前是在庫，還是由誰出庫。</p>
+<div class="scroll"><table class="lt" style="min-width:560px"><thead><tr><th>目前狀態</th><th>按下出庫後</th></tr></thead><tbody>
+<tr><td>草稿，在庫</td><td>直接出庫，開始編輯</td></tr>
+<tr><td>已發行</td><td>填寫標題與負責團隊，系統一次完成：建立對應的變更單據、產生下一版草稿、出庫，並開啟單據讓你直接修改</td></tr>
+<tr><td>已發行，且量產產品使用中</td><td>按鈕改為「提出 ECR」</td></tr>
+<tr><td>簽核中</td><td>不能出庫，顯示單據編號</td></tr>
+<tr><td>他人出庫中</td><td>只能檢視；研發主管可以強制取消</td></tr></tbody></table></div>
+</div></section>
+
+<section class="band" id="kinds"><div class="in">
+<h2>每種資料都有自己的變更單據</h2>
+<p>開發階段用單一資料的單據，流程短；已經量產，或要同時修改多種資料時，才走 EC（ECR 核准後開 ECN）。這些單據最後都使用同一套檢查與發行程序。</p>
+<figure><div class="scroll"><svg id="kind" viewBox="0 0 1160 400" role="img" aria-label="零件用 Item Change，BOM 用 BOM Apply，文件用 Document Change，量產中的變更用 ECR 與 ECN，最後都由同一套程序發行"></svg></div></figure>
+<div class="scroll"><table style="min-width:640px"><thead><tr><th style="text-align:left">情況</th><th style="text-align:left">使用單據</th><th style="text-align:left">主要內容</th></tr></thead><tbody id="when"></tbody></table></div>
+<div class="two">
+<div><h3>怎麼判斷要不要走 EC</h3><ol>
+<li>零件、BOM 或相關圖面，正被「量產」產品的現行或已排定生效的 BOM 使用，就必須走 EC；從哪個階段開始可以設定</li>
+<li>共用零件只要有一個量產產品使用，也必須走 EC</li>
+<li>其餘情況可以直接開 Item Change、BOM Apply 或 Document Change</li>
+<li>用錯單據時，系統在加入項目時就阻擋並提示正確的單據</li></ol></div>
+<div><h3>新產品的發行順序</h3><ol>
+<li>Item Change 發行零件，Document Change 發行圖面，兩者可同時進行</li>
+<li>BOM Apply 發行 BOM；它用到的零件必須先發行</li>
+<li>階段審查通過，產品進入「量產」</li>
+<li>之後的變更都由 ECR 開始</li></ol></div></div>
+<h3 style="margin-top:36px">在單據內直接修改內容</h3>
+<p>選擇項目後，系統複製現行版次成為下一版草稿。可以在單據內修改，也可以到零件、BOM 或文件頁修改；兩邊是同一份草稿，規則相同。</p>
+<div class="scroll"><table class="lt" style="min-width:560px"><thead><tr><th>單據</th><th>在單據內可以修改</th></tr></thead><tbody>
+<tr><td>Item Change</td><td>名稱、規格、來源、庫存處置與自訂屬性</td></tr>
+<tr><td>BOM Apply</td><td>新增、修改、移除零件，以及 BOM 屬性與每個子零件的自訂屬性</td></tr>
+<tr><td>Document Change</td><td>名稱、更換檔案與自訂屬性</td></tr>
+<tr><td>ECN</td><td>以上全部，可同時修改多種資料</td></tr></tbody></table></div>
+<p style="margin-top:20px">以下以 BOM Apply 為例，簽核人看到的就是這些變更。</p>
+<div class="scroll"><table class="lt" style="min-width:640px"><thead><tr><th>變更</th><th>零件</th><th>內容</th></tr></thead><tbody>
+<tr><td>新增</td><td>FAN-0001 直流風扇</td><td>用量 1</td></tr>
+<tr><td>修改</td><td>SCR-0003 M3 螺絲</td><td>用量 6 → 8，備註：含風扇固定 2 顆</td></tr>
+<tr><td>移除</td><td>不再使用的零件</td><td>保留刪除線，可以復原</td></tr>
+<tr><td>BOM 屬性</td><td>整份 BOM</td><td>說明、基準數量，以及管理員在設定頁增加的屬性</td></tr></tbody></table></div>
+<ul style="margin-top:14px"><li>按「編輯」就會出庫，「儲存並入庫」會產生新的小版本</li><li>自製零件還沒有 BOM 時，可以直接從 BOM Apply 建立</li><li>新增零件時，立即檢查重複、循環、停用與零件歸屬</li><li>沒有任何變更，或清單是空的，不能送簽</li><li>送簽後內容鎖定；要修改須先退回或撤回</li></ul>
+</div></section>
+
+<section class="band" id="guard"><div class="in">
+<h2>兩道把關：避免一料多號，避免新版影響 BOM</h2>
+<div class="two" style="margin-top:20px">
+<div><h3>一料多號檢查</h3><table class="lt"><thead><tr><th>比對結果</th><th>建立零件時</th><th>送簽時</th></tr></thead><tbody>
+<tr><td>製造商與製造商料號相同</td><td>阻擋</td><td>阻擋</td></tr>
+<tr><td>同分類，名稱與規格完全相同</td><td>阻擋</td><td>阻擋</td></tr>
+<tr><td>名稱或規格相似</td><td>列出相似零件</td><td>須填寫理由，並顯示給簽核人</td></tr></tbody></table>
+<p class="sm" style="margin-top:10px">比對時忽略大小寫、全形半形、空白與連字號。確實需要兩個料號時，由具備「重複料號放行」權限的人填寫原因後放行，預設只有文管具備，而且不能放行自己建立的零件。Excel 匯入也套用相同檢查。</p></div>
+<div><h3>子零件改版的採用確認</h3><ol>
+<li>子零件的改版單據簽核通過</li>
+<li>系統找出直接使用它的 BOM，通知每份 BOM 最近一次的申請人；一人負責多份 BOM 時合併成一件</li>
+<li>申請人比較新舊版差異後，選擇同意或不同意</li>
+<li>全部同意後才發行，生效日起所有 BOM 採用新版</li>
+<li>任一人不同意，單據退回草稿；若新舊版不能互換，應改開新料號</li></ol>
+<p class="sm" style="margin-top:10px">申請人已離開或停用時，改由該 BOM 所屬產品的產品經理確認。單據申請人自己的 BOM 視為同意；同一張 ECN 一起改版的 BOM 不需要另外確認。共用 BOM 沒有所屬產品時，由單據負責團隊的研發主管確認。申請人一直沒有回覆時，系統每天提醒，管理員可以改派，但不會自動視為同意。</p></div>
+</div>
+<figure><div class="scroll"><svg id="adopt" viewBox="0 0 1160 190" role="img" aria-label="零件改版簽核通過後，由 BOM 申請人確認，全部同意才發行，否則退回"></svg></div></figure>
+</div></section>
+
+<section class="band field" id="states"><div class="in">
+<h2>單據狀態：EC 分兩段，其他單據一段完成</h2>
+<figure><h3>Item Change、BOM Apply、Document Change</h3><div class="scroll"><svg id="one" viewBox="0 0 1160 270" role="img" aria-label="單據由草稿、簽核中到已發行，並可被退回、否決或取消"></svg></div></figure>
+<figure><h3>EC 第一段：ECR 決定要不要改</h3><div class="scroll"><svg id="ecr" viewBox="0 0 1160 270" role="img" aria-label="ECR 由草稿、簽核中、已核准、執行中到已結案，並可被退回、否決或取消"></svg></div></figure>
+<figure><h3>EC 第二段：ECN 負責怎麼改</h3><div class="scroll"><svg id="ecn" viewBox="0 0 1160 270" role="img" aria-label="ECN 由草稿、簽核中、已發行到已結案，並可被退回、否決或取消"></svg></div></figure>
+<div class="two">
+<div><h3>送簽前檢查什麼</h3><ol>
+<li>使用的單據正確；ECN 已納入核准的 ECR</li>
+<li>所有項目都已入庫</li>
+<li>BOM 用到的零件與替代料，在生效日都已生效或由同一張單據發行</li>
+<li>要停用的零件，沒有其他 BOM 還在使用</li>
+<li>發行的文件至少有一個檔案</li>
+<li>改版與停用的零件，已指定庫存處置方式</li>
+<li>生效日晚於前一版的生效日</li></ol></div>
+<div><h3>最後一關核准時發生什麼</h3><ol>
+<li>計算生效日：計畫生效日與核准日取較晚者</li>
+<li>重新執行左列所有檢查；沒通過，這次核准就不成立</li>
+<li>所有項目一次發行，任何一項失敗就全部不生效</li>
+<li>寫入稽核紀錄並通知相關人員</li>
+<li>到了生效日，新版自動成為現行版次</li></ol></div>
+</div>
+</div></section>
+
+<section class="band" id="forms"><div class="in">
+<h2>內建單據都由設定產生，未來可以再增加</h2>
+<p class="lead">把單據拆成 6 個可設定的部分。以下是內建單據；未來要加臨時特採單等新單據時，由管理員設定後發布，不必重做清單、表單、簽核與查詢。</p>
+<div class="tabs" id="ftabs" role="group" aria-label="單據類型"></div>
+<div class="cfg">
+<div><h3>單據名稱</h3><p id="f-name"></p></div>
+<div><h3>單據編號規則</h3><label>格式<input id="num-in" autocomplete="off" spellcheck="false" maxlength="40"></label><label style="margin-top:8px">流水號重新計算<select id="num-reset"><option value="y">每年</option><option value="m">每月</option><option value="n">不重新計算</option></select></label><p id="num-out"></p><p id="num-msg" class="sm" role="status"></p></div>
+<div><h3>屬性</h3><table><thead><tr><th>欄位</th><th>類型</th><th>何時必填</th></tr></thead><tbody id="f-attr"></tbody></table></div>
+<div><h3>狀態</h3><div class="chain" id="f-state"></div><p class="sm" style="margin:10px 0 24px">名稱可以自訂，但每個狀態都要對應一個系統分類（草稿、簽核中、已核准、執行中、完成、終止），統計與權限才能正確運作。</p>
+<h3>簽核流程</h3><p id="f-flow"></p>
+<h3 style="margin-top:24px">流程結束後執行</h3><ol id="f-act" style="padding-left:1.3em"></ol></div>
+</div>
+<p class="sm" style="margin-top:14px">上方為示範，編號格式可以直接修改試試。可用代碼：{YYYY} 西元年、{YY} 兩位數年、{MM} 月、{SEQ:4} 四位數流水號。</p>
+<figure><h3>流程走到哪裡，會呼叫什麼程式</h3><div class="scroll"><svg id="hook" viewBox="0 0 1160 270" role="img" aria-label="送簽前執行檢查，最後一關核准時在同一次作業執行內建動作，完成後才呼叫外部系統"></svg></div></figure>
+<div class="two">
+<div><h3>內建動作：一起成功或一起失敗</h3><ol>
+<li>由後端預先寫好並註冊，管理員從清單選用；也可放進程式關卡</li>
+<li>與核准在同一次作業完成；動作失敗時，這次核准不成立</li>
+<li>例如發行版次、更新零件主檔、建立下一張單據</li>
+<li>也能掛在送簽前，負責檢查並回報錯誤</li></ol></div>
+<div><h3>外部呼叫：核准後再通知</h3><ol>
+<li>以 HTTP 呼叫 ERP、MES 或其他程式，失敗不影響已核准的單據</li>
+<li>自動重試，並可在畫面查看紀錄與手動重送</li>
+<li>每次呼叫附唯一識別碼與簽章，對方可避免重複處理並驗證來源</li>
+<li>只能呼叫管理員登記過的網址</li></ol></div>
+<div><h3>只要設定就能完成</h3><ol>
+<li>名稱、編號、屬性、狀態名稱與手動切換</li>
+<li>簽核關卡、條件，條件可以使用自訂屬性</li>
+<li>選用既有的內建動作或外部呼叫</li>
+<li>自動取得清單、搜尋、表單、附件、簽核歷程與稽核</li></ol></div>
+<div><h3>仍然需要寫程式</h3><ol>
+<li>全新的內建動作，例如計算成本或改寫 BOM</li>
+<li>跨單據的特殊檢查規則</li>
+<li>特殊畫面，例如 ECN 的新舊版差異比對</li>
+<li>不開放在畫面上輸入程式碼，避免安全與維護問題</li></ol></div>
+</div>
+</div></section>
+
+<section class="band" id="approval"><div class="in">
+<h2>拖拉關卡，也能讓程式參與判斷</h2>
+<p>關卡分成三種：由人簽核的<b>人工關卡</b>、自動呼叫程式的<b>程式關卡</b>，以及依條件才出現的<b>加簽關卡</b>。</p>
+<h3 style="margin-top:26px">試拉看看</h3>
+<p class="sm">這是操作示範，不會真的送簽或呼叫程式。拖曳左側把手，或用上移、下移調整順序；右側可以切換程式回傳的結果。</p>
+<div class="tool"><div>
+<div class="bar"><label>單據類型<select id="doc"></select></label><button type="button" id="add">新增人工關卡</button><button type="button" id="addp">新增程式關卡</button><button type="button" id="undo">復原</button><button type="button" id="reset">還原預設</button></div>
+<ol id="steps"></ol></div>
+<div><h3>模擬送簽</h3><div id="sim"></div><label id="progres">程式回傳結果<select id="pres"><option value="ok">通過</option><option value="more">需要加簽</option><option value="ng">不通過</option><option value="err">逾時或錯誤</option></select></label><ol id="path"></ol><p id="warn" role="status"></p></div></div>
+<figure><h3>程式關卡怎麼運作</h3><div class="scroll"><svg id="prog" viewBox="0 0 1160 280" role="img" aria-label="程式關卡呼叫程式並判斷結果，分為通過、需要加簽、不通過與異常"></svg></div></figure>
+<div class="two">
+<div><h3>程式關卡的規則</h3><ol>
+<li>可選內建程式，或管理員登記過的外部網址</li>
+<li>送出單據編號、屬性、受影響項目與唯一識別碼</li>
+<li>兩種等待方式：馬上取得結果，或對方處理完再回呼 FreePLM</li>
+<li>對方可一併回傳數值，例如預估成本，供後面關卡判斷</li>
+<li>回呼須驗證簽章與識別碼；重複回呼只處理一次，單據撤回後的回呼不採用</li>
+<li>重試後仍失敗，由管理員重新呼叫，或填寫原因改由人工判定；管理員不能判定自己申請的單據</li></ol></div>
+<div><h3>判斷式</h3><ol>
+<li>可以使用單據屬性，例如「緊急程度＝緊急」</li>
+<li>可以使用程式回傳值，例如「預估成本 ＞ 100000」</li>
+<li>多個條件可設為全部符合或任一符合</li>
+<li>走到該關卡時才判斷，不符合就略過</li>
+<li>只能往後走或退回草稿，不能跳回中間關卡，避免無限循環</li></ol></div>
+<div><h3>簽核人從哪裡來</h3><ol>
+<li>開單時選擇負責的產品或專案</li>
+<li>關卡指定團隊角色，例如「研發主管」「品保代表」</li>
+<li>送簽時從該團隊找出擔任者；任何關卡缺人都不能送簽，包含有條件的關卡</li>
+<li>或簽：一人核准就通過；會簽：全部核准才通過</li>
+<li>申請人屬於該角色時會被排除</li>
+<li>也可以指定特定人員；請假由代理人簽，離職由管理員改派</li></ol></div>
+<div><h3>流程設定的規則</h3><ol>
+<li>修改後先存草稿，按「發布」才產生新版本</li>
+<li>簽核中的單據沿用送簽當時的版本</li>
+<li>至少有一個「一律需要」的人工關卡</li>
+<li>退回後重送，從第一關開始，程式也會重新執行</li>
+<li>零件改版時，最後會自動加上「BOM 採用確認」，不能移除</li></ol></div></div>
+</div></section>
+
+<section class="band field" id="data"><div class="in" style="--field:var(--bg)">
+<h2>主檔與版次分開存放</h2>
+<p>料號永遠不變，會變的內容放在版次裡。零件、BOM 與文件各有獨立版次。BOM 明細指向「零件」而不是「某一版」，展開時再依日期帶出當時有效的版次。</p>
+<figure><div class="scroll"><svg id="er" viewBox="-40 0 1200 580" role="img" aria-label="零件、BOM 與文件各有版次，發行類單據的受影響項目指向這些版次，ECR 歸屬於 ECN"></svg></div>
+<figcaption>只列出核心資料。所有單據共用同一張單據主檔，並可標示所屬專案。另有製造商料號與報價、 ECN 執行項目、單據類型設定、簽核流程與紀錄、代理設定、通知、帳號角色及稽核紀錄。</figcaption></figure>
+<h2 style="margin-top:48px">資料表與欄位</h2>
+<p>除特別註明外，每張表都有 <code>id</code>（bigint 主鍵）、<code>created_at</code>、<code>created_by</code>；可編輯的表另有 <code>updated_at</code>、<code>updated_by</code> 與防止互相覆蓋的 <code>version</code>。</p>
+<label style="max-width:420px;margin:18px 0">搜尋資料表、欄位或說明<input id="q" type="search" autocomplete="off"></label>
+<p id="hits" class="sm" role="status" style="margin-bottom:14px"></p>
+<div id="db"></div>
+</div></section>
+
+<section class="band" id="search"><div class="in">
+<h2>一個搜尋框，找到所有資料</h2>
+<p class="lead">每個頁面上方都有同一個搜尋框。輸入編號、名稱、規格或製造商料號，結果依資料種類標示，點選後直接開啟。</p>
+<div class="sbar"><label>搜尋<input id="fq" type="search" autocomplete="off" value="電源"></label><label>資料種類<select id="ftype"></select></label><label>狀態<select id="fstat"></select></label></div>
+<label class="chk"><input type="checkbox" id="fold">包含已被取代的舊版次</label>
+<p id="fmsg" class="sm" role="status"></p>
+<table><thead><tr><th>編號</th><th>名稱</th><th>種類與狀態</th></tr></thead><tbody id="fres"></tbody></table>
+<p class="sm" style="margin-top:12px">示範資料。可以試試：PWR0001（省略連字號）、M3 螺絲、IC-202612、TPS54331。</p>
+<div class="two">
+<div><h3>全域搜尋：快速找到一筆</h3><ol>
+<li>多個關鍵字以空白分開，必須全部符合</li>
+<li>編號完全符合排第一，其次是編號開頭相同，再來是名稱與內容</li>
+<li>製造商料號會直接帶出對應的公司零件</li>
+<li>也找得到草稿，但只搜尋已入庫的內容</li></ol></div>
+<div><h3>進階搜尋：篩選出一批</h3><ol>
+<li>依種類選擇欄位，例如分類、適用產品、狀態、出庫者、生效日</li>
+<li>條件可設為全部符合或任一符合</li>
+<li>自訂單據中設為「可查詢」的屬性，會自動成為條件</li>
+<li>儲存常用搜尋，例如「我出庫超過 3 天的零件」</li></ol></div>
+<div><h3>和 BOM 反查的差別</h3><p>搜尋是找資料本身；要知道「這個零件用在哪裡」，從搜尋結果開啟零件後，再使用反查。</p></div>
+<div><h3>第一版不做的部分</h3><p>不搜尋 PDF、Office 與 CAD 檔案裡面的文字，只搜尋檔名與文件資料。檔案內文搜尋需要另外的文字擷取程式，建議之後再評估。</p></div>
+</div>
+</div></section>
+
+<section class="band" id="roles"><div class="in">
+<h2>誰可以做什麼</h2>
+<p>這是內建角色的預設權限，可以在「角色與權限」頁面調整，也可以新增角色。一個人有多個角色時，權限會合併。簽核權不看這張表，而是由產品或專案的團隊角色決定。編輯產品專用資料時，還必須是該產品或專案的團隊成員；成員與階段審查由團隊的經理負責。</p>
+<div class="scroll"><table id="perm"></table></div>
+</div></section>
+
+<section class="band" id="settings" style="padding-top:0"><div class="in">
+<h2>設定頁面</h2>
+<p>常用的規則都由管理員在畫面上維護，不需要改程式。只有系統管理員看得到「系統設定」選單；其他人直接輸入網址或呼叫 API，都會被後端拒絕。</p>
+<div class="scroll"><table class="lt" style="min-width:640px"><thead><tr><th>頁面</th><th>可以設定什麼</th><th>保護規則</th></tr></thead><tbody id="sets"></tbody></table></div>
+</div></section>
+
+<section class="band field" id="features"><div class="in">
+<h2>18 個功能模組</h2>
+<p style="margin-bottom:24px">M1 到 M3 是預計的製作順序，完成 M2 就能展示主流程。</p>
+<div id="mods"></div>
+</div></section>
+
+<section class="band" id="rules"><div class="in">
+<h2>其他規則</h2>
+<div class="two" id="asks" style="margin-top:20px"></div>
+<h2 style="margin-top:44px">第一版不做，之後再評估</h2>
+<ul style="margin-top:12px"><li>變更通知單 PDF</li><li>BOM 成本彙總</li><li>環保法規文件</li><li>臨時特採</li><li>機密分級</li><li>實際寄送 Email 通知</li></ul>
+</div></section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+/* 圖形小工具 */
+const T=(x,y,s,o='')=>`<text x="${x}" y="${y}" fill="currentColor" font-size="15" text-anchor="middle" ${o}>${s}</text>`;
+const B=(x,y,w,h,s,on)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${on?'currentColor':'var(--bg)'}" stroke="currentColor" stroke-width="2"/>`+T(x+w/2,y+h/2+6,s,`font-weight="700" font-size="17"${on?' style="fill:var(--bg)"':''}`).replace('font-size="15" ','');
+const A=(d,s,x,y,o='')=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#ID)"/>`+(s?T(x,y,s,o):'');
+const D=(id,body)=>$(id).innerHTML=(`<defs><marker id="ID" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`+body).replaceAll('ID',id+'-a');
+
+const layer=(y,name,ms)=>T(405,y+36,name,'text-anchor="start"').replace('text-anchor="middle" ','')+ms.map((m,i)=>B(495+i*85,y+8,79,46,m)).join('');
+D('sys',
+ B(0,200,130,80,'瀏覽器')+T(65,305,'Vue 3 + Quasar')+
+ A('M130 240H198','操作',164,228)+
+ B(200,200,120,80,'Nginx')+T(260,305,'前端檔案與轉送')+
+ A('M320 240H388','REST',354,228)+
+ `<rect x="390" y="30" width="540" height="440" fill="var(--field)" stroke="currentColor" stroke-width="2"/>`+
+ T(660,64,'Spring Boot 後端','font-weight="700"')+
+ layer(90,'協助工具',['搜尋','通知','儀表板','Excel'])+
+ layer(180,'變更控制',['單據設定','單項變更','ECR','ECN','簽核'])+
+ layer(270,'工程資料',['產品專案','零件','BOM','文件','供應商'])+
+ layer(360,'共用基礎',['登入權限','稽核','版本控管'])+
+ T(415,448,'每日排程產生逾期提醒','text-anchor="start"').replace('text-anchor="middle" ','')+
+ A('M930 150H998','讀寫',964,138)+B(1000,105,150,90,'PostgreSQL')+T(1075,220,'所有業務資料')+
+ A('M930 350H998','存取',964,338)+B(1000,305,150,90,'檔案空間')+T(1075,420,'圖面與附件'));
+
+const st=(names,labels,step)=>names.map((n,i)=>B(i*step,100,140,56,n,i==names.length-1)).join('')+
+ labels.map((l,i)=>A(`M${i*step+140} 128H${(i+1)*step-2}`,l,i*step+140+(step-140)/2,118)).join('');
+const back=(a,b,s,step)=>A(`M${a*step+70} 100V50H${b*step+70}V98`,s,(a+b)/2*step+70,40);
+const down=(i,l,n,step)=>A(`M${i*step+70} 156V208`,l,i*step+82,188,'data-l').replace('text-anchor="middle" data-l','text-anchor="start"')+B(i*step,210,140,50,n);
+D('one',st(['草稿','簽核中','已發行'],['送簽','全部核准並通過檢查'],500)+back(1,0,'退回／撤回',500)+down(0,'取消','已取消',500)+down(1,'否決','已否決',500));
+D('ecr',st(['草稿','簽核中','已核准','執行中','已結案'],['送簽','全部核准','納入 ECN','ECN 結案'],250)+back(1,0,'退回／撤回',250)+back(3,2,'ECN 否決／取消',250)+down(0,'取消','已取消',250)+down(1,'否決','已否決',250)+down(2,'取消','已取消',250));
+D('ecn',st(['草稿','簽核中','已發行','已結案'],['送簽','全部核准並通過檢查','執行項目全部完成'],333)+back(1,0,'退回／撤回',333)+down(0,'取消','已取消',333)+down(1,'否決','已否決',333));
+
+D('er',
+ B(0,20,180,56,'文件')+A('M180 48H318','一對多',249,38)+B(320,20,180,56,'文件版次')+A('M500 48H638','一對多',569,38)+B(640,20,180,56,'檔案')+
+ B(960,140,180,56,'ECR',1)+A('M960 168H822','歸屬 ECN',891,158)+B(640,140,180,56,'發行類單據',1)+A('M640 168H502','一對多',571,158)+B(320,140,180,56,'受影響項目',1)+
+ A('M410 140V78','發行／改版／停用',488,114)+A('M410 196V258','發行／改版／停用',328,234)+A('M470 196V226H560V408H502')+
+ `<path d="M60 76V260" stroke="currentColor" stroke-width="2"/>`+T(100,174,'多對多')+
+ B(0,260,180,56,'零件')+A('M180 288H318','一對多',249,278)+B(320,260,180,56,'零件版次')+
+ A('M50 316V378','一對一',84,364)+B(0,380,180,56,'BOM')+A('M180 408H318','一對多',249,398)+B(320,380,180,56,'BOM 版次')+A('M500 420H638','一對多',600,440)+B(640,380,180,56,'BOM 明細')+A('M820 408H958','一對多',889,398)+B(960,380,180,56,'替代料')+
+ A('M730 380V346H150V318','子零件指向零件，不鎖版次',330,337)+
+ B(0,500,180,56,'產品',1)+A('M0 528H-24V288H-2')+T(60,488,'專用零件指定產品，多對多','text-anchor="start"').replace('text-anchor="middle" ','')+A('M320 528H182','多對多',251,518)+B(320,500,180,56,'專案',1));
+
+D('kind',
+ ['零件','BOM','文件'].map((n,i)=>B(0,20+i*85,160,56,n)).join('')+B(0,310,160,56,'量產中的變更')+
+ [48,133,218,338].map(y=>A(`M160 ${y}H298`)).join('')+
+ B(300,20,230,56,'Item Change')+B(300,105,230,56,'BOM Apply')+B(300,190,230,56,'Document Change')+
+ B(300,310,100,56,'ECR')+A('M400 338H448')+B(450,310,80,56,'ECN')+T(415,390,'可同時包含零件、BOM 與文件')+
+ T(229,38,'開發階段')+T(229,123,'開發階段')+T(229,208,'開發階段')+T(229,328,'先申請')+
+ A('M530 48H620V165H698')+A('M530 133H620V165H698')+A('M530 218H620V165H698')+A('M530 338H620V197H698')+
+ B(700,150,170,66,'檢查與發行',1)+A('M870 183H978','到生效日',924,173)+B(980,150,170,66,'成為現行版次')+T(785,242,'同一套程序'));
+$('when').innerHTML=[['新零件發行；開發中零件修改規格或停用','Item Change','名稱、規格、來源、分類'],['新 BOM 發行；開發中 BOM 修改','BOM Apply','新增、修改、移除零件；用量、位號、替代料、備註與 BOM 屬性'],['圖面或規格書發行、改版或停用','Document Change','檔案與文件資料'],['量產產品使用的零件、BOM 或相關圖面要變更','EC（ECR → ECN）','可一次包含零件、BOM 與文件'],['開發中但必須同時發行多種資料','EC（ECR → ECN）','所有項目一起生效']].map(x=>`<tr><td style="text-align:left">${x[0]}</td><td style="text-align:left"><b style="all:unset;font-weight:700">${x[1]}</b></td><td style="text-align:left">${x[2]}</td></tr>`).join('');
+
+D('ver',
+ ['A.1','A.2','A.3','A','B.1','B.2','B'].map((n,i)=>B(i*175,90,108,56,n,i==3||i==6)).join('')+
+ [0,1,4].map(i=>A(`M${i*175+54} 90V50H${i*175+229}V88`,'出庫修改後入庫',i*175+141,40)).join('')+
+ A('M458 118H523','發行',490,108)+A('M633 118H698','改版',665,108)+A('M983 118H1048','發行',1015,108)+
+ T(229,176,'A 版草稿，小版本逐次加 1')+T(579,176,'正式版，不能修改')+T(841,176,'B 版草稿')+T(1104,176,'正式版'));
+D('adopt',
+ B(0,30,170,56,'改版送簽')+A('M170 58H278','簽核',224,48)+B(280,30,170,56,'簽核通過')+A('M450 58H558','通知',504,48)+B(560,30,210,56,'BOM 申請人確認',1)+A('M770 58H888','全部同意',829,48)+B(890,30,250,56,'發行並採用新版')+
+ A('M665 86V150H85V88','有人不同意，退回草稿',375,140));
+D('prog',
+ B(0,110,170,56,'前一關通過')+A('M170 138H268')+B(270,110,170,56,'程式關卡',1)+A('M400 110V62','呼叫',430,90)+B(270,4,260,56,'內建或外部程式')+A('M530 32H620V108','回傳結果',665,74)+
+ B(535,110,170,56,'判斷結果')+
+ A('M705 124H790V32H898','通過',845,22)+B(900,4,250,56,'下一關')+
+ A('M705 138H898','需要加簽',830,128)+B(900,110,250,56,'加簽關卡')+
+ A('M705 152H790V244H898','不通過',845,234)+B(900,216,250,56,'退回或否決')+
+ A('M355 166V214','逾時或錯誤',405,196)+B(230,216,250,56,'停在此關，通知管理員'));
+D('hook',
+ B(0,60,130,56,'草稿')+A('M130 88H258','送簽',194,78)+B(260,60,130,56,'簽核中')+A('M390 88H588','最後一關核准',489,78)+B(590,60,130,56,'已核准',1)+A('M720 88H968','核准完成後',844,78)+B(970,60,180,56,'外部系統')+
+ A('M194 176V92')+B(100,178,190,56,'送簽前檢查')+T(195,258,'不通過就不能送簽')+
+ A('M489 176V92')+B(394,178,190,56,'內建動作')+T(489,258,'失敗則核准不成立')+
+ A('M844 176V92')+B(749,178,190,56,'外部呼叫')+T(844,258,'失敗自動重試，不影響單據'));
+const phase=(id,names,step,on)=>D(id,names.map((n,i)=>B(i*step,30,140,56,n,i==on)).join('')+names.slice(1).map((n,i)=>A(`M${i*step+140} 58H${(i+1)*step-2}`,'審查',i*step+140+(step-140)/2,48)).join(''));
+phase('lc1',['概念','開發','試產','量產','停產'],250,3);
+phase('lc2',['提案','規劃','EVT 工程驗證','DVT 設計驗證','PVT 生產驗證','結案'],204,-1);
+D('lock',
+ B(180,60,200,70,'在庫')+T(280,156,'大家可看，沒有人能改')+B(780,60,200,70,'出庫中',1)+T(880,156,'只有出庫者能改')+
+ A('M380 78H778','出庫：鎖定給一個人',580,68)+A('M780 112H382','入庫：產生新的小版本；取消出庫：放棄修改',580,136));
+
+D('own',
+ B(120,20,300,56,'智慧溫控器（產品）')+B(740,20,300,56,'空氣感測器（產品）')+
+ A('M270 76V120H100V168')+A('M270 76V120H320V168')+A('M270 76V120H530V168')+A('M890 76V120H630V168')+A('M890 76V120H840V168')+A('M890 76V120H1060V168')+
+ B(10,170,180,56,'溫控主機板')+B(230,170,180,56,'溫控外殼')+B(480,170,200,56,'共用：電源模組',1)+B(750,170,180,56,'感測主機板')+B(970,170,180,56,'感測外殼')+
+ T(100,252,'智慧溫控器專用')+T(840,252,'空氣感測器專用')+
+ A('M320 226V348H478')+A('M1060 226V348H682')+A('M580 226V318')+B(480,320,200,56,'共用：M3 螺絲',1));
+
+const R=['研發工程師','研發主管','品保','採購','製造','文管','管理員','檢視者'];
+const P=[['檢視、搜尋與匯出工程資料','11111111'],['出庫、編輯、入庫零件與 BOM，匯入','10000000'],['出庫、編輯、入庫文件與圖面','10000100'],['強制取消他人出庫','01000000'],['建立產品與專案、指派經理','01000000'],['設定階段、檢查項目與團隊角色','00000010'],['變更已發行零件的歸屬','01000000'],['維護廠商、製造商料號、報價','00010000'],['核准製造商料號','00100000'],['提出 ECR','11111110'],['建立 Item Change、BOM Apply','10000000'],['建立 Document Change、ECN','10000100'],['ECN 結案','20000100'],['維護零件分類、計量單位、簽核流程與改派','00000010'],['設定單據類型與外部呼叫','00000010'],['重複料號放行','00000100'],['維護人員、角色與權限','00000010'],['查詢全系統稽核紀錄','00000010']];
+$('perm').innerHTML='<thead><tr><th class="name">操作</th>'+R.map(r=>`<th>${r}</th>`).join('')+'</tr></thead><tbody>'+P.map(p=>`<tr><th class="name" scope="row">${p[0]}</th>${[...p[1]].map(c=>`<td>${c=='1'?'<b role="img" aria-label="可以"></b>':c=='2'?'<i>限自己建立</i>':''}</td>`).join('')}</tr>`).join('')+'</tbody>';
+
+$('sets').innerHTML=[
+['人員','帳號、姓名、啟用狀態、重設密碼、指派角色、所屬團隊一覽','不能刪除，只能停用；停用時列出未完成工作'],
+['角色與權限','新增角色，依功能勾選檢視、編輯、刪除、設定等權限','至少保留一位能管理權限的使用者；內建角色不能刪除'],
+['零件分類','分類名稱、代碼、上下層、料號流水號','使用中的分類不能刪除，代碼不能修改'],
+['自訂屬性','套用到零件、整份 BOM、BOM 的每個子零件或文件；屬性名稱、類型（文字、數字、日期、選單）、選項、送簽時是否必填、順序；零件屬性可限定適用分類（含下層分類），例如「阻值」只用於電阻','名稱、規格、用量等內建屬性不能刪除；已有資料使用的屬性只能停用，類型不能修改；新的必填規則不影響已發行與簽核中的資料；自訂數字屬性（例如損耗率）只記錄，不參與用量計算'],
+['儲存位置','增加硬碟或 NAS 路徑、指定新檔案的存放處、容量提醒比例','只能選擇部署時核准的路徑；仍有檔案的位置不能刪除'],
+['計量單位','單位代碼、名稱、小數位數','使用中的單位不能刪除'],
+['團隊角色','角色名稱、是否能編輯專用資料、是否能管理團隊','使用中的角色只能停用'],
+['生命週期','產品與專案的階段、檢查項目、哪個階段開始走 EC','發布新版後，只有新建立的產品與專案套用'],
+['單據類型','名稱、編號、屬性、狀態、流程動作','既有單據不受影響；核心動作不能移除'],
+['簽核流程','關卡順序、團隊角色、程式關卡、條件','簽核中的單據不受影響'],
+['外部程式','網址、簽章金鑰、逾時與重試次數、呼叫紀錄','金鑰儲存後不再顯示；只能呼叫已登記的網址']].map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+/* id, 名稱, 里程碑, 功能, 畫面 */
+const mods=[
+['access','登入與權限','M1',['帳號密碼登入，連續錯 5 次鎖定 15 分鐘','一次登入最長 8 小時，停用帳號或變更密碼立即失效','使用者可自行變更密碼，首次登入必須更換','人員設定頁：建立、停用、重設密碼、指派角色','角色設定頁：新增角色並勾選權限','停用帳號立即失效，並列出未完成工作'],'登入、個人設定、人員設定、角色與權限設定'],
+['life','生命週期與團隊','階段與團隊 M1，審查 M2',['產品與專案各有可設定的階段','階段審查單：自動檢查加人工檢查項目','簽核通過後自動推進階段','可設定從哪個階段開始強制走 EC','每個產品、專案各有成員與團隊角色','專用資料只有團隊的研發成員能編輯','簽核關卡可指定團隊角色','成員離開前先處理未完成工作'],'產品與專案的階段、團隊分頁；階段設定、團隊角色設定'],
+['ver','版本與出入庫','M1',['草稿先出庫才能編輯，一次只能一人','入庫前的修改只有自己看得到','每次入庫產生小版本 A.1、A.2，並記錄說明','零件、BOM、文件分開出庫，各有版次','並排比較任兩個版本的屬性、BOM 與文件差異','回復先前小版本的內容','取消出庫會放棄未入庫的修改','研發主管可強制取消他人出庫','全部入庫後單據才能送簽'],'零件、BOM 與文件頁的出庫、入庫操作及版本歷程'],
+['part','零件','M1',['料號可自填，或依分類自動產生','大版次 A、B…Z、AA，保留完整歷程','標示待生效、現行、已被取代與已停用','同一零件一次只能有一個進行中的版次','一料多號檢查：相似提醒、相同阻擋','依關鍵字、分類、來源、狀態搜尋','新發行、改規格與停用用 Item Change，量產後走 EC','發行過的零件不能刪除'],'零件清單、零件詳細、版本比較、分類設定、計量單位設定'],
+['prod','產品與專案','M1',['產品主檔與成品料號','專案主檔、期間與對應產品','零件標示共用或產品專用','BOM、替代料與匯入時檢查歸屬','反查與變更單據自動列出受影響產品','零件、BOM、單據與儀表板可依產品或專案篩選','產品改為量產後，相關變更必須走 EC','產品停產時列出專用零件，評估是否停用'],'產品清單與詳細、專案清單與詳細'],
+['bom','BOM','M1',['子零件改版須經 BOM 申請人確認才採用','有自己的版次，與零件版次分開','以 BOM Apply 發行，量產後走 EC','多階展開並計算累計用量','查詢任一日期當時有效的 BOM','工作版可預覽尚未發行的結構','反查零件用在哪些產品','比對兩個版次的差異','替代料與優先順序','自動阻擋零件包含自己的循環','位號數量與用量不一致時提醒'],'BOM 樹狀檢視、明細編輯、反查、版次比對'],
+['doc','文件與圖面','M2',['上傳 PDF、圖片、DWG、DXF、STEP、Office、ZIP，單檔 50 MB','可增加多個儲存位置，使用量達 80% 時通知管理員','版次規則與零件相同','以 Document Change 發行，量產後走 EC','可關聯多個零件','線上預覽 PDF 與圖片；CAD 檔只能下載','下載舊版前先提醒'],'文件清單、文件詳細'],
+['form','單據設定','底層 M2，設定畫面 M3',['新增單據類型並自訂名稱與編號規則','自訂屬性：文字、數字、日期、選單、人員、零件、文件、產品、專案、附件','設定狀態名稱與可手動切換的角色','指定簽核流程','選擇送簽前、核准、退回、否決、結案時的動作','登記外部呼叫，查看紀錄與重送','發布新版設定，不影響既有單據','每張單據都能留言討論'],'單據類型清單與設定、外部呼叫紀錄；一般單據的共用清單與詳細頁'],
+['appr','簽核','M2',['每種單據類型各有一套流程','拖拉調整關卡，每關可選或簽或會簽','程式關卡：呼叫程式並依結果判斷','判斷式可用單據屬性與程式回傳值','簽核人依產品或專案的團隊角色決定','核准、退回、否決、撤回；退回與否決必填意見','可設定代理人與期間','管理員可改派待簽案件','保留每次送簽的完整紀錄'],'待簽清單、流程設定、代理設定'],
+['chg','單項變更單據','M2',['Item Change：零件新發行、改規格、停用','BOM Apply：在單據內直接新增、修改、移除零件，並可修改 BOM 屬性','Document Change：文件發行、改版、停用','一張單據可包含多個同類項目','三種各有編號、屬性與簽核流程','核准後自動發行，到生效日成為現行版次','已被量產產品使用時阻擋，並提示改走 EC'],'三種單據的清單與詳細'],
+['ecr','ECR','M2',['檢視者以外都能提出','記錄成本、庫存、交期、品質影響','自動列出受影響零件的上層產品','可附照片與佐證檔案','核准後可直接轉成 ECN'],'ECR 清單、ECR 詳細'],
+['ecn','ECN','M2',['一張 ECN 可處理多張 ECR，並同時包含零件、BOM 與文件','項目分為發行、改版、停用','自動複製舊版內容產生新版草稿','並列顯示規格、BOM、檔案差異','指定生效日與庫存處置（只記錄，不連動庫存）','指派執行項目，全部完成才能結案'],'ECN 清單、ECN 詳細與差異檢視'],
+['sup','供應商','M3',['製造商與供應商主檔','外購零件可有多個製造商料號','由品保核准製造商料號','記錄單價、最小訂購量、交期與有效期間','用製造商料號反查公司料號'],'廠商管理、零件頁的製造商料號分頁'],
+['find','搜尋','全域 M1，進階 M3',['畫面上方的全域搜尋，同時查零件、BOM、文件、單據、產品、專案與廠商','編號完全符合時排在最前面','忽略大小寫、全形半形與連字號','進階搜尋可組合多個條件，包含自訂單據的屬性','儲存常用搜尋，可自用或分享','預設只列最新內容，可選擇包含舊版次','搜尋結果可匯出 Excel'],'全域搜尋列、進階搜尋頁'],
+['noti','通知','M3',['待簽、核准、退回、否決、發行、指派時通知','每日提醒逾期案件','第一版只有站內通知，Email 保留接口'],'通知鈴鐺與清單'],
+['dash','儀表板','M3',['我的待簽、執行項目、出庫中項目與進行中單據','各種單據各狀態件數','近 12 個月趨勢與平均簽核天數','點件數直接看清單'],'首頁'],
+['xls','Excel 匯入匯出','M3',['零件一次最多匯入 5,000 列','單階 BOM 匯入，先顯示差異','先檢查並列出所有錯誤，全部正確才寫入','匯出零件清單與多階 BOM'],'匯入精靈'],
+['aud','稽核紀錄','M1',['記錄誰、何時、改了什麼、前後數值','記錄登入與圖面下載','任何人都不能修改或刪除'],'全系統查詢、各單據的異動歷程']];
+const asks=[
+['退回後重簽','申請人修改後重新送簽，從第一關開始，先前核准過的人也要再簽一次。'],
+['製造商料號','由品保直接核准，不需要跑單據，但會留下稽核紀錄。'],
+['申請人離職或請長假','管理員填寫原因後，把單據移交給另一位有權限的人。'],
+['已發行的變更','發行後不能撤回，只能開新單據更正；最後一關核准前會明確提醒。'],
+['強制取消出庫','研發主管填寫原因後執行，未入庫的修改不保留，並通知原出庫者。'],
+['預設的簽核關卡','Item Change 與 BOM Apply：研發主管 → 品保代表。Document Change：研發主管 → 文管代表。ECR：研發主管 → 品保代表 → 製造代表。ECN：研發主管 → 品保代表 → 文管代表。階段審查：品保代表 → 製造代表 → 研發主管。'],
+['修改單據設定','發布後，新開的單據才套用；既有單據維持開立時的欄位與狀態。'],
+['內建單據','可以改名稱、編號、增加屬性與調整流程，但不能移除發行檢查等核心動作。'],
+['專案結案後','只剩產品團隊能編輯專用資料。結案前會檢查產品團隊是否已有產品經理與研發成員。'],
+['備份與還原','資料庫與圖面檔案一起備份，並提供指令檔與操作說明。']];
+$('mods').innerHTML=mods.map(m=>`<article class="item plain"><div><h3>${m[1]}</h3><span class="sm soft">${m[2]}</span></div><div><ul>${m[3].map(x=>`<li>${x}</li>`).join('')}</ul><p class="sm soft">畫面：${m[4]}</p></div></article>`).join('');
+$('asks').innerHTML=asks.map(q=>`<div><h3>${q[0]}</h3><p>${q[1]}</p></div>`).join('');
+/* 單據設定示範 */
+const forms={
+ic:{t:'Item Change',n:'零件變更單（Item Change），代碼 IC（內建）',p:'IC-{YYYY}{MM}-{SEQ:4}',z:'m',
+ a:[['變更零件','零件（多筆）','送簽時'],['處理方式','選單','送簽時'],['變更原因','長文字','送簽時'],['計畫生效日','日期','送簽時'],['佐證檔案','附件','選填']],
+ s:['草稿','簽核中','已發行'],w:'重複料號檢查（程式）→ 主管審核 → 採購評估（含外購零件才需要）→ 品質確認 → BOM 採用確認（零件改版時）',
+ c:['內建動作：發行零件版次或停用零件（固定保留）','內建動作：通知相關人員','外部呼叫：把零件資料送到其他系統（選用）']},
+ba:{t:'BOM Apply',n:'BOM 申請單（BOM Apply），代碼 BA（內建）',p:'BA-{YYYY}{MM}-{SEQ:4}',z:'m',
+ a:[['申請 BOM','BOM（多筆）','送簽時'],['物料清單變更','單據內直接編輯','送簽時'],['處理方式','選單','送簽時'],['申請原因','長文字','送簽時'],['計畫生效日','日期','送簽時']],
+ s:['草稿','簽核中','已發行'],w:'主管審核 → 成本試算（程式，示範）→ 成本超標加簽（程式要求時）→ 品質確認',
+ c:['內建動作：發行 BOM 版次（固定保留）','內建動作：通知相關人員','外部呼叫：把 BOM 送到其他系統（選用）']},
+dc:{t:'Document Change',n:'文件變更單（Document Change），代碼 DC（內建）',p:'DC-{YYYY}{MM}-{SEQ:4}',z:'m',
+ a:[['變更文件','文件（多筆）','送簽時'],['處理方式','選單','送簽時'],['變更原因','長文字','送簽時'],['計畫生效日','日期','送簽時']],
+ s:['草稿','簽核中','已發行'],w:'主管審核 → 文件審查',
+ c:['內建動作：發行文件版次或停用文件（固定保留）','內建動作：通知相關人員','外部呼叫：可自行增加']},
+ecr:{t:'ECR 工程變更申請',n:'工程變更申請，代碼 ECR（內建）',p:'ECR-{YYYY}-{SEQ:4}',z:'y',
+ a:[['受影響項目','零件、BOM、文件','送簽時'],['變更原因類別','選單','送簽時'],['問題描述','長文字','送簽時'],['緊急程度','選單','送簽時'],['影響評估','長文字','送簽時']],
+ s:['草稿','簽核中','已核准','執行中','已結案'],w:'主管審核 → 品質評估 → 採購評估（含外購零件才需要）→ 生產評估',
+ c:['內建動作：開放納入 ECN（固定保留）','外部呼叫：可自行增加']},
+ecn:{t:'ECN 工程變更通知',n:'工程變更通知，代碼 ECN（內建）',p:'ECN-{YYYY}-{SEQ:4}',z:'y',
+ a:[['來源 ECR','單據（多筆）','送簽時'],['變更說明','長文字','建立時'],['計畫生效日','日期','建立時'],['受影響項目','零件、BOM、文件','送簽時'],['庫存處置','選單','送簽時']],
+ s:['草稿','簽核中','已發行','已結案'],w:'主管審核 → 品質確認 → 停用會審（含停用項目才需要）→ 文件審查',
+ c:['內建動作：發行所有受影響項目（固定保留）','內建動作：通知相關人員','外部呼叫：可自行增加']}};
+forms.pr={t:'階段審查',n:'階段審查單（Phase Review），代碼 PR（內建）',p:'PR-{YYYY}-{SEQ:4}',z:'y',
+ a:[['審查對象','產品或專案','建立時'],['目標階段','選單','建立時'],['檢查項目結果','檢查表','送簽時'],['未完成事項說明','長文字','有未完成時'],['佐證文件','文件','選填']],
+ s:['草稿','簽核中','已通過'],w:'品質審查 → 生產審查 → 主管核准',
+ c:['內建動作：推進到目標階段（固定保留）','內建動作：通知所有團隊成員','外部呼叫：可自行增加']};
+let ft='ic';
+const num=()=>{const p=$('num-in').value,z=$('num-reset').value,d=new Date(),y=String(d.getFullYear());let e='';
+ const seq=p.match(/\{SEQ:[1-8]\}/g)||[],left=p.replace(/\{(YYYY|YY|MM|SEQ:[1-8])\}/g,'');
+ if(/[{}]/.test(left))e='有無法辨識的代碼，請檢查大括號內容。';
+ else if(seq.length!=1)e='格式必須剛好包含一個流水號，例如 {SEQ:4}。';
+ else if(z!='n'&&!/\{YY(YY)?\}/.test(p))e='流水號會重新計算，格式必須包含年份，否則編號會重複。';
+ else if(z=='m'&&!p.includes('{MM}'))e='流水號每月重新計算，格式必須包含月份，否則編號會重複。';
+ $('num-out').textContent=e?'':p.replace('{YYYY}',y).replace('{YY}',y.slice(2)).replace('{MM}',String(d.getMonth()+1).padStart(2,'0')).replace(/\{SEQ:(\d)\}/,(m,n)=>'12'.padStart(+n,'0'));
+ $('num-msg').textContent=e||'以今天開立的第 12 張單據為例。流水號位數不足時會自動增加，不會重複。'};
+const drawForm=()=>{const o=forms[ft];
+ $('ftabs').innerHTML=Object.entries(forms).map(([k,v])=>`<button type="button" data-ft="${k}" aria-pressed="${k==ft}">${v.t}</button>`).join('');
+ $('f-name').textContent=o.n;$('num-in').value=o.p;$('num-reset').value=o.z;num();
+ $('f-attr').innerHTML=o.a.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+ $('f-state').innerHTML=o.s.map(x=>`<span>${x}</span>`).join('→')+'<span class="end">已否決</span><span class="end">已取消</span>';
+ $('f-flow').textContent=o.w;$('f-act').innerHTML=o.c.map(x=>`<li>${x}</li>`).join('')};
+$('ftabs').addEventListener('click',e=>{const k=e.target.dataset.ft;if(k){ft=k;drawForm();$('ftabs').querySelector(`[data-ft=${k}]`).focus()}});
+$('num-in').addEventListener('input',num);$('num-reset').addEventListener('change',num);
+drawForm();
+
+/* 資料庫欄位：每行「欄位|型別|說明」 */
+const db=[
+['產品與專案',[
+['product','產品','code|varchar(40)|產品代碼，唯一\nname|varchar(200)|產品名稱\nphase_id|bigint|FK → lifecycle_phase，目前階段\ndescription|text|說明'],
+['product_item','產品的成品料號','product_id|bigint|FK → product\npart_id|bigint|FK → part，唯一；須為該產品專用'],
+['project','專案','code|varchar(40)|專案代碼，唯一\nname|varchar(200)|專案名稱\nphase_id|bigint|FK → lifecycle_phase，目前階段\nrun_state|varchar(12)|進行中、暫停、取消、已結案\nstart_date / end_date|date|起訖日期'],
+['project_product','專案對應產品','project_id|bigint|FK → project\nproduct_id|bigint|FK → product，兩者組合唯一'],
+['part_product','專用零件的適用產品','part_id|bigint|FK → part，限專用零件\nproduct_id|bigint|FK → product，兩者組合唯一']]],
+['零件與 BOM',[
+['part_category','零件分類','parent_id|bigint|FK → part_category，上層分類\ncode|varchar(10)|分類代碼，唯一；用於自動料號\nname|varchar(100)|分類名稱\nactive|boolean|是否可選用'],
+['part','零件主檔','part_number|varchar(40)|料號，唯一，建立後不可改\ncategory_id|bigint|FK → part_category\nuom_id|bigint|FK → uom，首次發行後不可改\nscope|varchar(10)|COMMON 共用、DEDICATED 產品專用\nobsolete_from|date|停用日，空值為未停用\nobsolete_form_id|bigint|FK → form，停用依據'],
+['part_revision','零件版次','part_id|bigint|FK → part\nrev|varchar(3)|A、B…；與 part_id 組合唯一\nrev_seq|int|版次排序用\niteration_no|int|目前小版本，入庫後加 1\nname|varchar(200)|零件名稱\nspecification|text|規格\nsource|varchar(10)|MAKE 自製、BUY 外購\nattributes|jsonb|自訂屬性的值，例如材質\nstatus|varchar(12)|DRAFT、IN_REVIEW、RELEASED\neffective_from|date|生效日，發行時寫入\nreleased_form_id|bigint|FK → form\nchange_note|text|變更說明'],
+['bom','BOM 主檔，一個零件一份','part_id|bigint|FK → part，唯一\nobsolete_from|date|停用日\nobsolete_form_id|bigint|FK → form'],
+['custom_attribute','零件、BOM 與文件的自訂屬性','target|varchar(10)|套用到零件、整份 BOM、子零件或文件\nattribute_key|varchar(50)|屬性代碼，唯一，建立後不變\nlabel|varchar(100)|顯示名稱\ndata_type|varchar(20)|文字、數字、日期、選單；使用後不能修改\noptions|jsonb|選單項目\nis_required|boolean|送簽時是否必填\nis_active|boolean|停用後不再顯示於編輯畫面，既有值保留\nsort_order|int|顯示順序'],
+['custom_attribute_category','零件屬性的適用分類','attribute_id|bigint|FK → custom_attribute\ncategory_id|bigint|FK → part_category；沒有資料表示全部適用'],
+['bom_revision','BOM 版次','bom_id|bigint|FK → bom\nrev|varchar(3)|與 bom_id 組合唯一，獨立於零件版次\nrev_seq|int|版次排序用\niteration_no|int|目前小版本，入庫後加 1\nstatus|varchar(12)|與零件版次相同\ndescription|varchar(500)|BOM 說明\nbase_quantity|numeric(18,6)|基準數量，預設 1；明細用量可做出的成品數\nattributes|jsonb|自訂屬性的值，儲存時依 custom_attribute 檢查\neffective_from|date|生效日\nreleased_form_id|bigint|FK → form，發行單據\nchange_note|text|變更說明'],
+['bom_line','BOM 明細','bom_revision_id|bigint|FK → bom_revision\nline_no|int|項次，同一版次內唯一\nchild_part_id|bigint|FK → part，同一版次內唯一\nquantity|numeric(18,6)|用量，必須大於 0；累計用量會除以基準數量\nreference_designator|text|位號，例如 R1、R2\nattributes|jsonb|此子零件的自訂屬性，例如損耗率\nremark|text|備註'],
+['bom_substitute','替代料','bom_line_id|bigint|FK → bom_line\nsubstitute_part_id|bigint|FK → part，不可與主料相同\npriority|int|優先順序，同一明細內唯一\nquantity|numeric(18,6)|替代用量，必須大於 0'],
+['duplicate_waiver','重複料號的理由與放行','part_id|bigint|FK → part\nsimilar_part_id|bigint|FK → part，相同或相似的零件\nmatch_kind|varchar(12)|完全相同、相似\nreason|text|理由\napproved_by|bigint|FK → app_user，完全相同時的放行者'],
+['adoption_confirm','BOM 採用確認','form_id|bigint|FK → release_form，子零件的改版單據\nround_no|int|第幾次送簽\npart_id|bigint|FK → part，改版的子零件\nbom_id|bigint|FK → bom，受影響的 BOM\nassignee_id|bigint|FK → app_user，BOM 申請人\nresult|varchar(12)|待確認、同意、不同意、取消\nacted_by|bigint|FK → app_user\nacted_at|timestamptz|確認時間\ncomment|text|不同意時必填'],
+['uom','計量單位','code|varchar(10)|單位代碼，例如 PCS、KG\nname|varchar(50)|顯示名稱\ndecimal_places|int|允許的小數位數']]],
+['生命週期與團隊',[
+['lifecycle_template','生命週期設定','subject|varchar(10)|產品、專案\nname|varchar(100)|名稱\nversion_no|int|發布版本，既有產品與專案不受影響\nstatus|varchar(12)|草稿、使用中、已停用'],
+['lifecycle_phase','階段','template_id|bigint|FK → lifecycle_template\ncode|varchar(20)|代碼，同一設定內唯一\nlabel|varchar(50)|顯示名稱，例如試產、DVT\ncategory|varchar(20)|系統分類，例如開發、量產、停產\nrequires_ec|boolean|此階段的變更是否必須走 EC，限產品\nsort_order|int|順序'],
+['phase_gate_item','進入階段的檢查項目','phase_id|bigint|FK → lifecycle_phase\nkind|varchar(10)|自動檢查、人工確認\ncheck_code|varchar(50)|自動檢查代碼，例如 BOM 是否已發行\ndescription|varchar(200)|說明\nteam_role_id|bigint|FK → team_role，人工確認的負責角色\nis_required|boolean|是否必須通過'],
+['phase_review','階段審查單專屬資料','form_id|bigint|主鍵，FK → form\nproduct_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nfrom_phase_id|bigint|FK → lifecycle_phase\nto_phase_id|bigint|FK → lifecycle_phase\ngate_results|jsonb|送簽時各檢查項目的結果'],
+['phase_history','階段歷程','product_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nphase_id|bigint|FK → lifecycle_phase\nform_id|bigint|FK → form，依據的審查單；初始階段為空\nentered_at|timestamptz|進入時間'],
+['team_role','團隊角色','code|varchar(30)|代碼，唯一\nlabel|varchar(50)|顯示名稱\ncan_edit|boolean|是否可編輯專用資料\ncan_manage|boolean|是否可維護成員與送審查\nactive|boolean|是否啟用'],
+['team_member','團隊成員','product_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nuser_id|bigint|FK → app_user\nteam_role_id|bigint|FK → team_role\njoined_on|date|加入日期\nleft_on|date|離開日期，空值為仍在團隊']]],
+['版本與出入庫',[
+['checkout','目前出庫中的資料','part_revision_id|bigint|FK → part_revision，唯一\nbom_revision_id|bigint|FK → bom_revision，唯一\ndocument_revision_id|bigint|FK → document_revision，唯一；三者恰填一個\nchecked_out_by|bigint|FK → app_user，出庫者\nchecked_out_at|timestamptz|出庫時間\nbase_iteration_no|int|出庫時的小版本\nworking_copy|jsonb|尚未入庫的修改，入庫或取消後刪除'],
+['revision_iteration','小版本歷程','part_revision_id|bigint|FK → part_revision\nbom_revision_id|bigint|FK → bom_revision\ndocument_revision_id|bigint|FK → document_revision；三者恰填一個\niteration_no|int|小版本，同一版次內唯一\nsnapshot|jsonb|該次入庫的完整內容，例如 BOM 明細或檔案清單\nnote|text|入庫說明\nis_released|boolean|是否為發行時的小版本']]],
+['文件與檔案',[
+['document','文件主檔','document_number|varchar(40)|文件編號，唯一\ntype|varchar(20)|圖面、規格書、測試報告、其他\nobsolete_from|date|停用日\nobsolete_form_id|bigint|FK → form'],
+['document_revision','文件版次','document_id|bigint|FK → document\nrev|varchar(3)|與 document_id 組合唯一\nrev_seq|int|版次排序用\niteration_no|int|目前小版本，入庫後加 1\nname|varchar(200)|文件名稱\nattributes|jsonb|自訂屬性的值\nstatus|varchar(12)|與零件版次相同\neffective_from|date|生效日\nreleased_form_id|bigint|FK → form\nchange_note|text|變更說明'],
+['document_file','文件版次的檔案','document_revision_id|bigint|FK → document_revision\nstored_file_id|bigint|FK → stored_file，改版時共用\nsort_order|int|顯示順序'],
+['storage_location','檔案儲存位置','name|varchar(100)|名稱，唯一\npath|varchar(500)|部署時核准的路徑，唯一\nis_current|boolean|目前存放新檔案的位置，只能有一個\nstatus|varchar(12)|可寫入、唯讀、停用\nwarn_percent|int|容量提醒比例，預設 80\nwarned_at|timestamptz|已提醒的時間，避免重複通知'],
+['stored_file','實體檔案','location_id|bigint|FK → storage_location\nstorage_key|uuid|實際儲存檔名，唯一\noriginal_name|varchar(255)|原始檔名\ncontent_type|varchar(100)|檔案類型\nsize_bytes|bigint|大小，上限 50 MB\nsha256|char(64)|內容檢查碼'],
+['part_document','零件與文件關聯','part_id|bigint|FK → part\ndocument_id|bigint|FK → document，兩者組合唯一']]],
+['供應商',[
+['company','廠商','code|varchar(20)|廠商代碼，唯一\nname|varchar(200)|名稱\nis_manufacturer|boolean|是否為製造商\nis_supplier|boolean|是否為供應商\ncontact|text|聯絡資訊\nactive|boolean|是否啟用'],
+['manufacturer_part','製造商料號','part_id|bigint|FK → part\nmanufacturer_id|bigint|FK → company\nmpn|varchar(100)|製造商料號；三欄組合唯一\nstatus|varchar(12)|評估中、已核准、已停用\npriority|int|優先順序\nstatus_reason|text|品保填寫的原因\nstatus_by / status_at|bigint / timestamptz|核准或停用的人與時間'],
+['supplier_quote','供應商報價','manufacturer_part_id|bigint|FK → manufacturer_part\nsupplier_id|bigint|FK → company\nunit_price|numeric(18,6)|單價\ncurrency|char(3)|幣別，例如 TWD\nmin_order_qty|numeric(18,6)|最小訂購量\nlead_time_days|int|交期天數\nvalid_from / valid_to|date|有效期間']]],
+['變更單據專屬資料',[
+['ecr','ECR 專屬資料；共用欄位改存 form','form_id|bigint|主鍵，FK → form\nreason_type|varchar(20)|變更原因類別\nproblem|text|問題描述\nproposal|text|建議方案\nurgency|varchar(10)|緊急程度\nimpact_cost / impact_stock|text|成本、庫存影響\nimpact_schedule / impact_quality|text|交期、品質影響\necn_id|bigint|FK → release_form，目前歸屬的 ECN'],
+['ecr_item','ECR 受影響項目','ecr_id|bigint|FK → ecr\npart_id|bigint|FK → part\nbom_id|bigint|FK → bom\ndocument_id|bigint|FK → document；三者恰填一個\nnote|text|說明'],
+['release_form','發行類單據共用資料（Item Change、BOM Apply、Document Change、ECN）','form_id|bigint|主鍵，FK → form\ndescription|text|變更說明\nplanned_effective_date|date|計畫生效日\neffective_date|date|實際生效日，發行時寫入\nreleased_at|timestamptz|發行時間'],
+['form_item','發行類單據的受影響項目','form_id|bigint|FK → release_form\npart_id|bigint|FK → part\nbom_id|bigint|FK → bom\ndocument_id|bigint|FK → document；三者恰填一個\naction|varchar(10)|發行、改版、停用\npart_revision_id|bigint|FK，發行或改版的零件版次\nbom_revision_id|bigint|FK，發行或改版的 BOM 版次\ndocument_revision_id|bigint|FK，發行或改版的文件版次\nstock_disposition|varchar(12)|用完、重工、報廢、不影響\nactive|boolean|占用中；同一項目只能有一筆\ndiff_snapshot|jsonb|否決或取消時保留的差異'],
+['ecn_task','ECN 執行項目','ecn_id|bigint|FK → release_form，限 ECN\ndescription|text|要做的事\nassignee_id|bigint|FK → app_user\ndue_date|date|期限\ncompleted_at|timestamptz|完成時間\nresult|text|完成結果'],
+['doc_comment','單據留言','form_id|bigint|FK → form\nauthor_id|bigint|FK → app_user\nbody|text|留言內容']]],
+['單據設定與共用單據',[
+['form_type','單據類型','code|varchar(20)|代碼，唯一，例如 IC、BA、DC、ECR、ECN\nname|varchar(100)|單據名稱\nis_builtin|boolean|內建單據不可刪除\nactive|boolean|是否可開新單'],
+['form_type_version','單據類型的發布版本','form_type_id|bigint|FK → form_type\nversion_no|int|設定版本，同一類型內唯一\nstatus|varchar(12)|草稿、使用中、已停用\nnumber_pattern|varchar(60)|編號格式，例如 IC-{YYYY}{MM}-{SEQ:4}\nnumber_reset|varchar(10)|每年、每月、不重新計算\npublished_at|timestamptz|發布時間'],
+['form_field','自訂屬性','type_version_id|bigint|FK → form_type_version\nfield_key|varchar(50)|欄位代碼，同版本內唯一\nlabel|varchar(100)|顯示名稱\ndata_type|varchar(20)|文字、數字、日期、選單、零件等\nrequired_at|varchar(10)|建立時、送簽時、選填\noptions|jsonb|選單項目、長度與數值範圍\nis_searchable|boolean|是否可作為查詢條件\nis_locked|boolean|內建欄位，不可刪除\nsort_order|int|顯示順序'],
+['form_state','狀態','type_version_id|bigint|FK → form_type_version\nstate_code|varchar(20)|狀態代碼，同版本內唯一\nlabel|varchar(50)|顯示名稱\ncategory|varchar(20)|對應的系統分類\nsort_order|int|顯示順序'],
+['form_transition','狀態切換','type_version_id|bigint|FK → form_type_version\nfrom_state / to_state|varchar(20)|起始與目標狀態\ntrigger_event|varchar(20)|送簽、核准、退回、否決、撤回、取消、手動\nallowed_team_role_id|bigint|FK → team_role，手動切換時可操作的角色'],
+['form_action','流程動作','type_version_id|bigint|FK → form_type_version\nevent|varchar(20)|送簽前、核准、退回、否決、結案\nkind|varchar(10)|內建動作、外部呼叫\nhandler_code|varchar(50)|已註冊的內建動作代碼\nendpoint_id|bigint|FK → webhook_endpoint\nconfig|jsonb|參數與屬性對應\nis_locked|boolean|核心動作，不可移除\nsort_order|int|執行順序'],
+['form','所有單據的共用主檔','form_number|varchar(40)|單據編號，唯一\ntype_version_id|bigint|FK → form_type_version，開立時固定\ntitle|varchar(200)|標題\nstate_code|varchar(20)|目前狀態\nowner_id|bigint|FK → app_user，申請人或建立者\nproduct_id|bigint|FK → product\nproject_id|bigint|FK → project；負責團隊，與產品恰填一個\nattributes|jsonb|自訂屬性的值，儲存時依 form_field 檢查\nclosed_at|timestamptz|結束時間\ncancel_reason|text|取消原因'],
+['form_attachment','單據附件','form_id|bigint|FK → form\nstored_file_id|bigint|FK → stored_file'],
+['webhook_endpoint','已登記的外部程式','name|varchar(100)|名稱\nurl|varchar(500)|網址\nsecret_encrypted|text|簽章金鑰，加密保存\ntimeout_seconds|int|等待回應的秒數\nmax_attempts|int|最多嘗試次數\nactive|boolean|是否啟用'],
+['webhook_delivery','外部呼叫紀錄','event_id|uuid|唯一識別碼，重試時不變\nform_id|bigint|FK → form\nendpoint_id|bigint|FK → webhook_endpoint\npayload|jsonb|送出的內容\nstatus|varchar(12)|等待、成功、重試中、失敗\nattempts|int|已嘗試次數\nnext_attempt_at|timestamptz|下次重試時間\nresponse_code / last_error|int / text|對方回應與錯誤']]],
+['簽核',[
+['approval_template','簽核流程','form_type_id|bigint|FK → form_type\nname|varchar(100)|流程名稱\nversion_no|int|發布版本\nstatus|varchar(12)|草稿、使用中、已停用'],
+['approval_template_step','流程關卡','template_id|bigint|FK → approval_template\nstep_no|int|順序，同一流程內唯一\nname|varchar(100)|關卡名稱\nkind|varchar(10)|人工、程式\nmode|varchar(5)|ANY 或簽、ALL 會簽；限人工\nhandler_code|varchar(50)|內建程式代碼；限程式\nendpoint_id|bigint|FK → webhook_endpoint；限程式\nwait_mode|varchar(10)|馬上取得結果、等待回呼；限程式\ndue_days|int|處理天數或等待上限\ncondition|jsonb|條件，可使用單據屬性與程式回傳值；空值為一律需要'],
+['approval_step_assignee','關卡簽核人設定','template_step_id|bigint|FK → approval_template_step\nteam_role_id|bigint|FK → team_role，送簽時依產品或專案找人\nuser_id|bigint|FK → app_user；與團隊角色恰填一個'],
+['approval_instance','每次送簽','form_id|bigint|FK → form\nround_no|int|第幾次送簽\napplicant_id|bigint|FK → app_user\nstatus|varchar(12)|進行中、核准、退回、否決、撤回\ncurrent_step_no|int|目前關卡\nsubmitted_at / finished_at|timestamptz|送簽與結束時間'],
+['approval_step','送簽時的關卡快照','instance_id|bigint|FK → approval_instance\nstep_no|int|順序\nname / mode / due_days|同流程關卡|從流程複製，之後不受修改影響\nstatus|varchar(12)|等待、進行中、通過、略過、異常、中止\nstarted_at|timestamptz|開始時間，用於計算逾期'],
+['program_call','程式關卡的呼叫紀錄','step_id|bigint|FK → approval_step\ncorrelation_id|uuid|唯一識別碼，回呼時核對\nrequest|jsonb|送出的內容\nstatus|varchar(12)|等待、成功、重試中、失敗、已失效\nresult|varchar(12)|通過、需要加簽、退回、否決\noutput|jsonb|回傳的數值，供後面關卡判斷\nattempts|int|已嘗試次數\nresponded_at|timestamptz|取得結果的時間\nresolved_by|bigint|FK → app_user，改由人工判定者\nresolve_reason|text|人工判定原因\nlast_error|text|錯誤內容'],
+['approval_task','個人待簽','step_id|bigint|FK → approval_step\nassignee_id|bigint|FK → app_user，原簽核人\nstatus|varchar(12)|待處理、核准、退回、否決、取消、改派\nacted_by|bigint|FK → app_user，代理時與原簽核人不同\nacted_at|timestamptz|處理時間\ncomment|text|意見\nreassigned_from_id|bigint|FK → approval_task\nreassign_reason|text|改派原因'],
+['approval_delegation','代理設定','delegator_id|bigint|FK → app_user，被代理人\ndelegate_id|bigint|FK → app_user，代理人\nstart_date / end_date|date|代理期間']]],
+['搜尋',[
+['search_index','搜尋索引，與資料異動一起更新','object_type|varchar(20)|零件、BOM、文件、單據、產品、專案、廠商\nobject_id|bigint|對應資料；與種類、版次組合唯一\nrevision_id|bigint|對應版次，沒有版次的資料為空\ncode|varchar(100)|顯示用編號\ncode_normalized|varchar(100)|去除連字號與大小寫的編號\ntitle|varchar(200)|名稱或標題\ncontent|text|規格、製造商料號、檔名等可搜尋文字\nstate_code|varchar(20)|狀態，供篩選\nis_latest|boolean|是否為最新內容\nupdated_at|timestamptz|資料更新時間'],
+['saved_search','儲存的搜尋','owner_id|bigint|FK → app_user\nname|varchar(100)|名稱\nobject_type|varchar(20)|搜尋的資料種類\nconditions|jsonb|條件組合\ncolumns|jsonb|顯示欄位與排序\nis_shared|boolean|是否分享給所有人']]],
+['帳號與共用',[
+['app_user','使用者','username|varchar(50)|帳號，唯一\ndisplay_name|varchar(100)|姓名\npassword_hash|varchar(100)|密碼雜湊，不存明文\nactive|boolean|是否啟用\nfailed_count|int|連續登入失敗次數\nlocked_until|timestamptz|鎖定到何時\nmust_change_password|boolean|下次登入必須更換\ntoken_version|int|權杖版本；停用或變更密碼時加 1，使既有登入失效'],
+['revoked_token','已登出的登入憑證','token_id|uuid|主鍵，憑證識別碼\nuser_id|bigint|FK → app_user\nexpires_at|timestamptz|原本的到期時間，過期後清除'],
+['user_role','使用者角色','user_id|bigint|FK → app_user\nrole_id|bigint|FK → role，兩者組合唯一'],
+['role','系統角色','code|varchar(30)|代碼，唯一\nname|varchar(50)|角色名稱\nis_builtin|boolean|內建角色不可刪除\nactive|boolean|是否啟用'],
+['role_permission','角色權限','role_id|bigint|FK → role\npermission_code|varchar(50)|權限代碼，例如 part.edit；兩者組合唯一'],
+['notification','通知','recipient_id|bigint|FK → app_user\ntype|varchar(30)|通知類型\nsubject_type / subject_id|varchar / bigint|連結的單據\nmessage|text|內容\ndedup_key|varchar(100)|唯一，避免逾期重複提醒\nread_at|timestamptz|已讀時間'],
+['audit_log','稽核紀錄，只能新增','occurred_at|timestamptz|時間\nactor_id|bigint|FK → app_user，登入失敗可為空\naction|varchar(40)|動作\nsubject_type / subject_id|varchar / bigint|對象\nbefore_data / after_data|jsonb|變更前後，排除機密'],
+['number_sequence','流水號','sequence_key|varchar(40)|主鍵，例如 IC-202612、PART-RES\nnext_value|bigint|下一個號碼'],
+['import_batch','匯入批次','type|varchar(10)|零件或 BOM\ntarget_revision_id|bigint|FK → bom_revision，限 BOM\nstored_file_id|bigint|FK → stored_file\nstatus|varchar(12)|預檢通過、有錯誤、已匯入\nerrors|jsonb|錯誤的列號、欄位與原因']]]];
+const E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tag=n=>`<code>${n}</code>`;
+const drawDb=()=>{
+ const q=$('q').value.trim().toLowerCase();let n=0;
+ const html=db.map(([g,ts],i)=>{const m=ts.filter(t=>!q||t.join(' ').toLowerCase().includes(q));n+=m.length;
+  return m.length?`<details class="grp"${q||i==0?' open':''}><summary>${g}（${m.length} 張表）</summary><div class="tbls">${m.map(t=>`<div><h3>${tag(t[0])}</h3><span class="sm">${t[1]}</span><table><tbody>${t[2].split('\n').map(c=>{const[a,b,d]=c.split('|');return`<tr><td>${tag(a)}</td><td>${b}</td><td>${d}</td></tr>`}).join('')}</tbody></table></div>`).join('')}</div></details>`:''}).join('');
+ $('db').innerHTML=html;$('hits').textContent=q&&!n?'找不到符合的資料表。':`${q?'符合':'共'} ${n} 張資料表`;
+};
+$('q').addEventListener('input',drawDb);drawDb();
+
+/* 簽核流程設計示範 */
+const conds={always:'一律需要',urgent:'緊急案件才需要',obsolete:'含停用項目才需要',buy:'含外購零件才需要',shared:'含共用零件才需要',rev:'含零件改版才需要',more:'程式回傳「需要加簽」才需要'};
+const facts={urgent:'緊急案件',obsolete:'含停用項目',buy:'含外購零件',shared:'含共用零件',rev:'含零件改版'};
+const docs={ic:['Item Change',['rev','buy','obsolete','shared']],ba:['BOM Apply',['shared']],dc:['Document Change',['obsolete']],ecr:['ECR 工程變更申請',['urgent','buy','shared']],echg:['ECN 工程變更通知',['rev','urgent','obsolete','buy','shared']],pr:['階段審查',[]]};
+const team=['研發主管','專案經理','產品經理','品保代表','採購代表','製造代表','文管代表'];
+const progs=['重複料號檢查（內建）','BOM 完整性檢查（內建）','成本試算（外部，示範）','ERP 庫存查詢（外部，示範）'];
+const K=(name,role,cond='always',mode='any',days=3)=>({kind:'man',name,role,cond,mode,days});
+const G=(name,prog,mode='sync',days=1)=>({kind:'prog',name,prog,cond:'always',mode,days});
+const preset=()=>({ic:[G('重複料號檢查',progs[0]),K('主管審核','研發主管'),K('採購評估','採購代表','buy'),K('品質確認','品保代表')],
+ ba:[K('主管審核','研發主管'),G('成本試算',progs[2],'wait'),K('成本超標加簽','產品經理','more'),K('品質確認','品保代表')],
+ dc:[K('主管審核','研發主管'),K('文件審查','文管代表')],
+ ecr:[K('主管審核','研發主管'),K('品質評估','品保代表'),K('採購評估','採購代表','buy'),K('生產評估','製造代表')],
+ echg:[K('主管審核','研發主管'),K('品質確認','品保代表'),K('停用會審','製造代表','obsolete','all'),K('文件審查','文管代表')],
+ pr:[K('品質審查','品保代表'),K('生產審查','製造代表'),K('主管核准','研發主管')]});
+const FK='freeplm-flow-v2';let F=preset(),cur='ic',on={buy:true,rev:true},hist=[],from=-1;
+try{const o=JSON.parse(localStorage.getItem(FK));if(o)for(const k in docs)if(Array.isArray(o[k]))F[k]=o[k]}catch{}
+const keep=()=>{hist.push(JSON.stringify(F));if(hist.length>50)hist.shift()};
+const opts=(m,v)=>m.map(([a,b])=>`<option value="${a}"${a==v?' selected':''}>${b}</option>`).join('');
+const path=()=>{
+ try{localStorage.setItem(FK,JSON.stringify(F))}catch{}
+ const res=$('pres').value,S=F[cur];let stop='',more=false,n=0,out='';$('progres').hidden=!S.some(s=>s.kind=='prog');
+ for(const s of S){const go=!stop&&(s.cond=='always'||(s.cond=='more'?more:on[s.cond]));if(go)n++;
+  let t=s.kind=='prog'?`${E(s.prog)}，${s.mode=='wait'?'等待回呼':'馬上取得結果'}`:`${E(s.role)}，${s.mode=='all'?'會簽':'或簽'}，${+s.days} 天`;
+  if(go&&s.kind=='prog'){t+={ok:' → 通過',more:' → 需要加簽',ng:' → 退回草稿',err:' → 停在此關，通知管理員'}[res];if(res=='more')more=true;if(res=='ng'||res=='err')stop=res}
+  out+=`<li class="${go?'':'skip'}"><b>${E(s.name||'未命名')}</b>：${t}</li>`}
+ if(on.rev&&docs[cur][1].includes('rev'))out+=`<li class="${stop?'skip':''}"><b>BOM 採用確認</b>：相關 BOM 申請人全部同意（系統固定）</li>`;
+ $('path').innerHTML=out;
+ const lone=S.some((s,i)=>s.cond=='more'&&!S.slice(0,i).some(x=>x.kind=='prog'));
+ $('warn').textContent=S.some(s=>!s.name.trim())?'無法發布：有關卡沒有名稱。':!S.some(s=>s.kind=='man'&&s.cond=='always')?'無法發布：至少要有一個「一律需要」的人工關卡。':lone?'無法發布：使用程式結果的關卡，前面必須有程式關卡。':stop=='ng'?'程式判定不通過，單據退回草稿。':stop?'程式沒有正常回應，等待管理員處理。':`這張單據會經過 ${n} 個設定的關卡。`;
+ $('undo').disabled=!hist.length;$('undo').style.opacity=hist.length?1:.45;
+};
+const draw=()=>{
+ $('doc').innerHTML=opts(Object.entries(docs).map(([k,v])=>[k,v[0]]),cur);
+ const cs=['always',...docs[cur][1],'more'].map(c=>[c,conds[c]]),same=a=>a.map(x=>[x,x]);
+ $('steps').innerHTML=F[cur].map((s,i)=>{const p=s.kind=='prog';return`<li data-k="${i}"><span class="grip" draggable="true" title="拖曳調整順序" aria-hidden="true">⠿</span>
+<label>${p?'程式關卡名稱':'關卡名稱'}<input id="s${i}-name" data-f="name" maxlength="30" value="${E(s.name)}"></label>${p?`<label>呼叫的程式<select id="s${i}-prog" data-f="prog">${opts(same(progs),s.prog)}</select></label>`:`<label>團隊角色<select id="s${i}-role" data-f="role">${opts(same(team),s.role)}</select></label>`}
+<div class="mv"><button type="button" data-m="-1" aria-label="上移第 ${i+1} 關"${i?'':' disabled style="opacity:.4"'}>上移</button><button type="button" data-m="1" aria-label="下移第 ${i+1} 關"${i<F[cur].length-1?'':' disabled style="opacity:.4"'}>下移</button><button type="button" data-m="x" aria-label="刪除第 ${i+1} 關">刪除</button></div>
+<div class="trio"><label>${p?'等待方式':'方式'}<select id="s${i}-mode" data-f="mode">${opts(p?[['sync','馬上取得結果'],['wait','等待對方回呼']]:[['any','或簽'],['all','會簽']],s.mode)}</select></label><label>${p?'等待上限（天）':'處理天數'}<input id="s${i}-days" data-f="days" type="number" min="1" max="30" value="${+s.days}"></label><label style="grid-column:1/-1">條件<select id="s${i}-cond" data-f="cond">${opts(cs,s.cond)}</select></label></div></li>`}).join('');
+ $('sim').innerHTML=docs[cur][1].map(c=>`<label class="chk"><input type="checkbox" id="sim-${c}" data-c="${c}"${on[c]?' checked':''}>${facts[c]}</label>`).join('');
+ path();
+};
+const move=(a,b)=>{if(a==b||a<0)return;keep();F[cur].splice(b,0,F[cur].splice(a,1)[0]);draw()};
+const addStep=s=>{keep();F[cur].push(s);draw();$(`s${F[cur].length-1}-name`).select()};
+$('doc').addEventListener('change',e=>{cur=e.target.value;draw()});
+$('add').addEventListener('click',()=>addStep(K('新關卡','研發主管')));
+$('addp').addEventListener('click',()=>addStep(G('新程式關卡',progs[0])));
+$('undo').addEventListener('click',()=>{if(hist.length){F=JSON.parse(hist.pop());draw()}});
+$('reset').addEventListener('click',()=>{keep();F[cur]=preset()[cur];draw()});
+$('sim').addEventListener('change',e=>{on[e.target.dataset.c]=e.target.checked;path()});
+$('pres').addEventListener('change',path);
+const L=$('steps'),idx=e=>+(e.target.closest('li')?.dataset.k??-1);
+L.addEventListener('focusin',e=>{if(e.target.dataset.f)e.target._was=JSON.stringify(F)});
+L.addEventListener('input',e=>{const k=e.target.dataset.f;if(!k)return;if(e.target._was){hist.push(e.target._was);e.target._was=''}
+ F[cur][idx(e)][k]=k=='days'?Math.min(30,Math.max(1,parseInt(e.target.value)||1)):e.target.value;path()});
+L.addEventListener('click',e=>{const m=e.target.dataset.m,i=idx(e);if(!m)return;if(m=='x'){keep();F[cur].splice(i,1);draw()}else move(i,i+ +m)});
+L.addEventListener('dragstart',e=>{from=idx(e);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(from));e.dataTransfer.setDragImage(e.target.closest('li'),20,20)});
+const clear=()=>L.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));
+L.addEventListener('dragover',e=>{if(from<0)return;e.preventDefault();clear();e.target.closest('li')?.classList.add('over')});
+L.addEventListener('drop',e=>{e.preventDefault();const t=idx(e);clear();if(t>=0)move(from,t);from=-1});
+L.addEventListener('dragend',()=>{from=-1;clear()});
+draw();
+
+/* 搜尋示範：編號、名稱、種類、狀態、其他可搜尋文字、是否舊版 */
+const data=[
+['TC-100','智慧溫控器','產品','量產','溫控'],['AQ-200','空氣感測器','產品','開發','PM2.5'],
+['PJ-2026-03','空氣感測器開發案','專案','DVT','AQ-200'],
+['PWR-0001　B 版','電源模組 12V 轉 5V','零件','現行','共用 TPS54331 降壓'],['PWR-0001　A 版','電源模組 12V 轉 5V','零件','已被取代','共用 LM2596 降壓',1],
+['PCB-0012　A 版','溫控主機板','零件','現行','智慧溫控器專用'],['PCB-0031　A.3','感測主機板','零件','草稿','空氣感測器專用'],
+['SCR-0003　A 版','M3 螺絲 8 mm','零件','現行','共用 不鏽鋼'],
+['PWR-0001　C 版','電源模組 BOM','BOM','現行','TPS54331'],['TC-100-FG　B 版','智慧溫控器 BOM','BOM','現行','PWR-0001 PCB-0012'],
+['DOC-0045　B 版','電源模組電路圖','文件','現行','圖面 PWR-0001 pdf'],['DOC-0062　A.2','感測外殼圖面','文件','草稿','step 空氣感測器'],
+['IC-202612-0012','新增感測主機板','單據','簽核中','Item Change PCB-0031'],['BA-202612-0004','電源模組 BOM 替代料','單據','已發行','BOM Apply PWR-0001'],
+['DC-202612-0007','電源模組電路圖改版','單據','草稿','Document Change DOC-0045'],['ECR-2026-0012','溫控主機板過熱改善','單據','已核准','PCB-0012 電源'],
+['V-0008','宏電零件行','廠商','啟用','供應商 電源晶片 TPS54331']];
+const norm=t=>t.normalize('NFKC').toLowerCase().replace(/[-_]/g,'');
+const uniq=k=>[...new Set(data.map(x=>x[k]))];
+$('ftype').innerHTML=opts([['','全部種類'],...uniq(2).map(x=>[x,x])],'');
+$('fstat').innerHTML=opts([['','全部狀態'],...uniq(3).map(x=>[x,x])],'');
+const find=()=>{
+ const raw=$('fq').value.trim(),q=norm(raw),ws=q.split(/\s+/).filter(Boolean),t=$('ftype').value,st=$('fstat').value;
+ const rank=x=>{const c=norm(x[0].split('　')[0]),n=norm(x[1]);return c==q?0:c.startsWith(q)?1:ws.every(w=>n.includes(w))?2:3};
+ const res=ws.length||t||st?data.filter(x=>(!x[5]||$('fold').checked||st==x[3])&&(!t||x[2]==t)&&(!st||x[3]==st)&&ws.every(w=>norm(x.slice(0,5).join(' ')).includes(w))).map((x,i)=>[rank(x),i,x]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]):[];
+ $('fmsg').textContent=!ws.length&&!t&&!st?'輸入關鍵字，或選擇種類與狀態。':res.length?`找到 ${res.length} 筆`:'找不到符合的資料。請減少關鍵字，或改選全部種類與狀態。';
+ $('fres').innerHTML=res.map(([,,x])=>`<tr><td><b style="all:unset;font-weight:700">${E(x[0])}</b></td><td>${E(x[1])}</td><td>${E(x[2])}，${E(x[3])}</td></tr>`).join('')};
+$('fq').addEventListener('input',find);for(const i of['ftype','fstat','fold'])$(i).addEventListener('change',find);
+find();
+}
+
+/* 左側選單 */
+{const $=i=>document.getElementById(i),nav=$('nav'),links=[...nav.querySelectorAll('a')],btn=$('menu');
+const open=v=>{nav.classList.toggle('open',v);btn.setAttribute('aria-expanded',v)};
+btn.addEventListener('click',()=>open(!nav.classList.contains('open')));
+$('tree').addEventListener('click',e=>{if(e.target.closest('a'))open(false)});
+const secs=[...document.querySelectorAll('main>section[id]')];
+const mark=()=>{let id='';for(const x of secs)if(x.getBoundingClientRect().top<innerHeight*.35)id=x.id;
+ links.forEach(a=>a.hash=='#'+id?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'))};
+addEventListener('scroll',mark,{passive:true});mark()}
+</script>
+</body>
+</html>
