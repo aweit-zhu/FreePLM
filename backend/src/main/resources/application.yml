@@ -1,8 +1,11 @@
 spring:
   application:
     name: freeplm
+  config:
+    # 本機開發時讀取專案根目錄的 .env；環境變數優先，Docker 容器內沒有這個檔案
+    import: "optional:file:../.env[.properties]"
   datasource:
-    url: ${FREEPLM_DB_URL:jdbc:postgresql://localhost:15432/freeplm}
+    url: ${FREEPLM_DB_URL:jdbc:postgresql://127.0.0.1:${DB_PORT:15432}/freeplm}
     username: freeplm_app
     password: ${FREEPLM_DB_APP_PASSWORD}
   flyway:

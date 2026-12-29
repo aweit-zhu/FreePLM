@@ -20,5 +20,9 @@ coverage/
 .idea/
 *.iml
 .vscode/
+.project
+.classpath
+.settings/
+.factorypath
 .DS_Store
 Thumbs.db

@@ -50,28 +50,97 @@
 
 資料庫密碼與 `admin` 的初始密碼只在第一次建立資料庫時設定。啟動過後請不要再修改 `.env` 的資料庫密碼，否則後端會無法連線；`admin` 的密碼則在系統畫面變更。
 
-## 開發
+## 本機開發
 
-需要 JDK 17、Maven 3.8 以上、Node.js 24 與 Docker。先完成上面的 `.env`，再分別啟動：
+修改程式時，資料庫用 Docker 執行，後端與前端直接在本機執行，改完可以馬上看到結果。
+
+### 需要安裝
+
+| 工具 | 版本 | 確認方式 |
+| --- | --- | --- |
+| JDK | 17 | `java -version` |
+| Maven | 3.8 以上 | `mvn -v` |
+| Node.js | 24 | `node -v`，可用 nvm 切換：`nvm install 24`、`nvm use 24` |
+| Docker | Docker Desktop 或 Docker Engine | `docker version` |
+
+先完成上面「在本機執行」的步驟 1、2，建立 `.env`。
+
+### 啟動資料庫
+
+先開啟 Docker Desktop，在專案根目錄執行：
 
 ```bash
-# 資料庫
 docker compose up -d --wait db
-
-# 後端：http://localhost:8080（Bash，載入 .env 後啟動）
-set -a; . ./.env; set +a
-cd backend && mvn spring-boot:run
-
-# 前端：http://localhost:5173，/api 會轉送到後端
-cd frontend && npm ci && npm run dev
 ```
 
-執行檢查：
+### 啟動後端
+
+後端會自動讀取專案根目錄的 `.env`，不需要另外設定環境變數。
+
+**Eclipse**（2021-12 以後的版本才支援 Java 17）
+
+1. **File → Import → Maven → Existing Maven Projects**，Root Directory 選擇 `backend` 資料夾，按 **Finish**，等待右下角的下載與建置完成。
+2. 確認使用 JDK 17：專案按右鍵 → **Properties → Java Build Path → Libraries**。
+3. 開啟 `src/main/java` 的 `com.freeplm.FreePlmApplication`，按右鍵 → **Run As → Java Application**。要設定中斷點時，改用 **Debug As**。
+
+Working directory 需維持預設的專案資料夾（`backend`），才找得到 `.env`。
+
+**指令**
 
 ```bash
-cd backend && mvn verify                                    # 以 Testcontainers 啟動真實 PostgreSQL
-cd frontend && npm run lint && npm test && npm run build
+cd backend
+mvn spring-boot:run
 ```
+
+Console 出現 `Started FreePlmApplication` 就是啟動完成。資料表會自動建立或更新。
+
+### 啟動前端
+
+**VS Code**：用 **File → Open Folder** 開啟 `frontend` 資料夾，安裝擴充套件 **Vue (Official)**，再用 **Terminal → New Terminal** 執行：
+
+```bash
+npm ci        # 第一次，或套件有更新時才需要
+npm run dev
+```
+
+開啟 <http://localhost:5173>。前端會把 `/api` 轉送到後端的 8080，所以後端也要啟動。
+
+| 位置 | 用途 |
+| --- | --- |
+| <http://localhost:5173> | 開發用畫面，修改前端後自動更新 |
+| <http://localhost:8080/api/docs> | 後端 API 文件 |
+| `127.0.0.1:15432` | 資料庫 `freeplm`，帳號 `freeplm_app`，密碼是 `.env` 的 `FREEPLM_DB_APP_PASSWORD` |
+
+- **修改前端**：存檔後畫面會自動更新。
+- **修改後端**：停止後重新執行。以 **Debug As** 啟動時，只改方法內容的話，存檔就會直接套用。
+- **修改資料表**：在 `backend/src/main/resources/db/migration` 新增下一個版本的檔案，不要修改已經執行過的檔案。
+
+### 執行檢查
+
+```bash
+# 後端，需要 Docker：會另外啟動測試用的 PostgreSQL，不影響開發資料
+cd backend
+mvn verify
+```
+
+```bash
+# 前端
+cd frontend
+npm run lint
+npm test
+npm run build
+```
+
+### 常見問題
+
+| 狀況 | 處理方式 |
+| --- | --- |
+| 資料庫工具連線逾時 | Host 填 `127.0.0.1`，不要填 `localhost` |
+| 資料庫工具顯示密碼錯誤 | 確認 Port 是 `15432`；`5432` 通常是電腦上另外安裝的 PostgreSQL |
+| 後端顯示 `Could not resolve placeholder` | 找不到 `.env`：確認檔案在專案根目錄，且後端的 Working directory 是 `backend` |
+| 後端顯示 8080 已被使用 | 先關閉使用中的程式，或設定環境變數 `PORT` 換一個；前端也要設定 `API_URL`，例如 `http://localhost:8081` |
+| 前端顯示 Node.js 版本不符 | 切換到 Node.js 24，再重新執行 `npm ci` |
+| <http://localhost:8088> 沒有顯示剛修改的內容 | 8088 是 Docker 版本，需執行 `docker compose up -d --build --wait` 重新建置 |
 
 ## 技術
 
