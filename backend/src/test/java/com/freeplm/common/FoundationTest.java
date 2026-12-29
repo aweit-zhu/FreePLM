@@ -3,7 +3,9 @@ package com.freeplm.common;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.freeplm.IntegrationTest;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -64,6 +66,11 @@ class FoundationTest extends IntegrationTest {
         assertThat(badPage.status()).isEqualTo(400);
         assertThat(badPage.code()).isEqualTo("validation_failed");
         assertThat(badPage.body().path("errors").get(0).path("field").asString()).isEqualTo("size");
+
+        var nullElement = admin.post("/api/settings/roles",
+                Map.of("name", unique("空值"), "permissions", Collections.singletonList(null)));
+        assertThat(nullElement.status()).isEqualTo(400);
+        assertThat(nullElement.body().path("errors").get(0).path("field").asString()).isEqualTo("permissions");
 
         var badType = admin.get("/api/settings/users/abc");
         assertThat(badType.status()).isEqualTo(400);

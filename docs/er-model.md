@@ -2,7 +2,7 @@
 
 <!-- 此檔案由 docs/diagrams/build.mjs 產生，請勿直接修改 -->
 
-共 70 張資料表，依功能分為 11 組，目前已建立 7 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
+共 70 張資料表，依功能分為 11 組，目前已建立 15 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
 
 - 綠色是已建立的資料表，藍色是規劃中的資料表。點選圖片可以放大。
 - 連線由上層資料表連到下層的外鍵欄位；右端分岔表示多筆，直線表示最多一筆。
@@ -29,10 +29,10 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `product` | 產品 | 規劃中 |
+| `product` | 產品 | 已建立 |
 | `product_item` | 產品的成品料號 | 規劃中 |
-| `project` | 專案 | 規劃中 |
-| `project_product` | 專案對應產品 | 規劃中 |
+| `project` | 專案 | 已建立 |
+| `project_product` | 專案對應產品 | 已建立 |
 | `part_product` | 專用零件的適用產品 | 規劃中 |
 
 ## 零件與 BOM
@@ -66,13 +66,13 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `lifecycle_template` | 生命週期設定 | 規劃中 |
-| `lifecycle_phase` | 階段 | 規劃中 |
+| `lifecycle_template` | 生命週期設定 | 已建立 |
+| `lifecycle_phase` | 階段 | 已建立 |
 | `phase_gate_item` | 進入階段的檢查項目 | 規劃中 |
 | `phase_review` | 階段審查單專屬資料 | 規劃中 |
-| `phase_history` | 階段歷程 | 規劃中 |
-| `team_role` | 團隊角色 | 規劃中 |
-| `team_member` | 團隊成員 | 規劃中 |
+| `phase_history` | 階段歷程 | 已建立 |
+| `team_role` | 團隊角色 | 已建立 |
+| `team_member` | 團隊成員 | 已建立 |
 
 ## 版本與出入庫
 

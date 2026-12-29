@@ -25,6 +25,7 @@ const columns: QTableColumn<User>[] = [
   { name: 'username', label: '帳號', field: 'username', align: 'left' },
   { name: 'displayName', label: '姓名', field: 'displayName', align: 'left' },
   { name: 'roles', label: '角色', field: (u) => u.roles.map((r) => r.name).join('、'), align: 'left', style: 'white-space: normal' },
+  { name: 'teams', label: '所屬團隊', field: 'teams', align: 'left', style: 'white-space: normal' },
   { name: 'status', label: '狀態', field: 'active', align: 'left' },
   { name: 'actions', label: '操作', field: 'id', align: 'right' },
 ]
@@ -137,6 +138,12 @@ onMounted(async () => {
       no-data-label="沒有符合條件的人員"
       @request="load($event.pagination.page, $event.pagination.rowsPerPage)"
     >
+      <template #body-cell-teams="{ row }">
+        <q-td>
+          <div v-for="t in row.teams" :key="t">{{ t }}</div>
+          <template v-if="!row.teams.length">—</template>
+        </q-td>
+      </template>
       <template #body-cell-status="{ row }">
         <q-td>
           <q-badge v-if="!row.active" color="grey-7" label="已停用" />

@@ -17,6 +17,8 @@
     <java.version>17</java.version>
     <mybatis-starter.version>4.1.0</mybatis-starter.version>
     <springdoc.version>3.1.1</springdoc.version>
+    <!-- 3.5 以後的版本在 Eclipse 2023-06 的 m2e 會顯示 Cannot access Key[type=...MavenProject] outside of a scoping block -->
+    <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
   </properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>

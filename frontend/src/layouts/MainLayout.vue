@@ -47,6 +47,7 @@ async function logout() {
               :key="child.label"
               clickable
               :to="child.to"
+              :active="route.path === child.to || route.path.startsWith(`${child.to}/`)"
               :inset-level="0.5"
               active-class="bg-blue-1 text-primary text-weight-medium"
             >

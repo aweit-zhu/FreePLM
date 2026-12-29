@@ -32,7 +32,7 @@ class AccessService {
     }
 
     record UserView(long id, String username, String displayName, boolean active, Instant lockedUntil,
-            boolean mustChangePassword, int version, List<RoleRef> roles) {
+            boolean mustChangePassword, int version, List<RoleRef> roles, List<String> teams) {
     }
 
     record RoleView(long id, String code, String name, boolean builtin, boolean active, int userCount, int version,
@@ -52,15 +52,17 @@ class AccessService {
     private final AuditService audit;
     private final NumberSequence sequence;
     private final List<UnfinishedWorkProvider> workProviders;
+    private final UserTeamProvider userTeams;
 
     AccessService(AccessMapper mapper, AuthMapper authMapper, Passwords passwords, AuditService audit,
-            NumberSequence sequence, List<UnfinishedWorkProvider> workProviders) {
+            NumberSequence sequence, List<UnfinishedWorkProvider> workProviders, UserTeamProvider userTeams) {
         this.mapper = mapper;
         this.authMapper = authMapper;
         this.passwords = passwords;
         this.audit = audit;
         this.sequence = sequence;
         this.workProviders = workProviders;
+        this.userTeams = userTeams;
     }
 
     // ---- 人員 ----
@@ -231,8 +233,10 @@ class AccessService {
         Map<Long, List<RoleRef>> roles = mapper.findUserRoles(rows.stream().map(UserRow::id).toList()).stream()
                 .collect(Collectors.groupingBy(UserRoleRow::userId,
                         Collectors.mapping(r -> new RoleRef(r.roleId(), r.roleName()), Collectors.toList())));
+        Map<Long, List<String>> teams = userTeams.findTeams(rows.stream().map(UserRow::id).toList());
         return rows.stream().map(u -> new UserView(u.id(), u.username(), u.displayName(), u.active(), u.lockedUntil(),
-                u.mustChangePassword(), u.version(), roles.getOrDefault(u.id(), List.of()))).toList();
+                u.mustChangePassword(), u.version(), roles.getOrDefault(u.id(), List.of()),
+                teams.getOrDefault(u.id(), List.of()))).toList();
     }
 
     private static AuditService.Target target(UserView u) {

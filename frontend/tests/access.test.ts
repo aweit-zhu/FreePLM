@@ -23,6 +23,10 @@ describe('選單', () => {
   it('沒有設定權限時不顯示系統設定', () => {
     expect(visibleNav(NAV, (p) => p === 'part.edit').map((n) => n.label)).not.toContain('系統設定')
   })
+  it('工程資料開放給所有登入者檢視', () => {
+    const group = visibleNav(NAV, () => false).find((n) => n.label === '工程資料')
+    expect(group?.children?.map((c) => c.label)).toEqual(['產品', '專案'])
+  })
   it('只顯示有權限的設定頁', () => {
     const settings = visibleNav(NAV, (p) => p === 'audit.view').find((n) => n.label === '系統設定')
     expect(settings?.children?.map((c) => c.label)).toEqual(['稽核紀錄'])

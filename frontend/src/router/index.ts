@@ -21,6 +21,30 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         children: [
           { path: '', component: () => import('@/pages/HomePage.vue'), meta: { title: '首頁' } },
           {
+            path: 'products',
+            component: () => import('@/pages/products/SubjectListPage.vue'),
+            props: { kind: 'PRODUCT' },
+            meta: { title: '產品' },
+          },
+          {
+            path: 'products/:id(\\d+)',
+            component: () => import('@/pages/products/SubjectPage.vue'),
+            props: (r) => ({ kind: 'PRODUCT', id: Number(r.params.id) }),
+            meta: { title: '產品' },
+          },
+          {
+            path: 'projects',
+            component: () => import('@/pages/products/SubjectListPage.vue'),
+            props: { kind: 'PROJECT' },
+            meta: { title: '專案' },
+          },
+          {
+            path: 'projects/:id(\\d+)',
+            component: () => import('@/pages/products/SubjectPage.vue'),
+            props: (r) => ({ kind: 'PROJECT', id: Number(r.params.id) }),
+            meta: { title: '專案' },
+          },
+          {
             path: 'settings/users',
             component: () => import('@/pages/settings/UsersPage.vue'),
             meta: { title: '人員', permission: 'access.manage' },

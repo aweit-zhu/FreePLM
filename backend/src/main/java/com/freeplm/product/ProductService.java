@@ -1,0 +1,264 @@
+package com.freeplm.product;
+
+import com.freeplm.access.CurrentUser;
+import com.freeplm.access.Permission;
+import com.freeplm.audit.AuditAction;
+import com.freeplm.audit.AuditService;
+import com.freeplm.audit.AuditSubject;
+import com.freeplm.common.ApiException;
+import com.freeplm.common.OptimisticLock;
+import com.freeplm.common.PageQuery;
+import com.freeplm.common.PageResult;
+import com.freeplm.lifecycle.LifecycleService;
+import com.freeplm.lifecycle.LifecycleService.PhaseProgress;
+import com.freeplm.lifecycle.TeamService;
+import com.freeplm.lifecycle.TeamSubject;
+import com.freeplm.product.ProductMapper.Product;
+import com.freeplm.product.ProductMapper.Project;
+import com.freeplm.product.ProductMapper.ProjectProductRow;
+import com.freeplm.product.ProductMapper.Ref;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 產品與專案的基本資料及對應關係。 */
+@Service
+class ProductService {
+
+    record ProductDetail(Product product, PhaseProgress progress, List<Ref> projects, boolean canEdit,
+            boolean canDelete) {
+    }
+
+    record ProjectView(Project project, List<Ref> products) {
+    }
+
+    record ProjectDetail(Project project, PhaseProgress progress, List<Ref> products, boolean canEdit) {
+    }
+
+    private final ProductMapper mapper;
+    private final LifecycleService lifecycle;
+    private final TeamService teams;
+    private final AuditService audit;
+
+    ProductService(ProductMapper mapper, LifecycleService lifecycle, TeamService teams, AuditService audit) {
+        this.mapper = mapper;
+        this.lifecycle = lifecycle;
+        this.teams = teams;
+        this.audit = audit;
+    }
+
+    // ---- 產品 ----
+
+    @Transactional(readOnly = true)
+    public PageResult<Product> findProducts(String keyword, String phase, PageQuery page) {
+        String text = blankToNull(keyword);
+        String code = blankToNull(phase);
+        return PageResult.of(mapper.findProducts(text, code, page.size(), page.offset()),
+                mapper.countProducts(text, code), page);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductDetail getProduct(long id, CurrentUser me) {
+        Product p = requireProduct(id);
+        TeamSubject subject = TeamSubject.product(id);
+        return new ProductDetail(p, lifecycle.progress(subject, p.phaseId()), mapper.findProjectsOfProduct(id),
+                canEdit(subject, me), me.has(Permission.PRODUCT_MANAGE));
+    }
+
+    @Transactional
+    public ProductDetail createProduct(String code, String name, String description, long managerId, CurrentUser me) {
+        String normalized = normalizeCode(code);
+        if (mapper.productCodeExists(normalized)) {
+            throw ApiException.invalid("code", "duplicate_code", "已有相同代碼的產品");
+        }
+        long phaseId = lifecycle.initialPhase(TeamSubject.Kind.PRODUCT);
+        long id = mapper.insertProduct(normalized, name.strip(), text(description), phaseId, me.id());
+        Product created = requireProduct(id);
+        audit.record(me.id(), AuditAction.CREATE, target(created), null, snapshot(created), null);
+        TeamSubject subject = TeamSubject.product(id);
+        lifecycle.enter(subject, phaseId);
+        teams.assignFirstManager(subject, managerId, me.id());
+        return getProduct(id, me);
+    }
+
+    @Transactional
+    public ProductDetail updateProduct(long id, String name, String description, Long phaseId, int version,
+            CurrentUser me) {
+        Product before = requireProduct(id);
+        requireEdit(TeamSubject.product(id), me);
+        requireSamePhase(phaseId, before.phaseId());
+        OptimisticLock.check(mapper.updateProduct(id, name.strip(), text(description), version, me.id()));
+        Product after = requireProduct(id);
+        audit.recordUpdate(me.id(), target(after), snapshot(before), snapshot(after));
+        return getProduct(id, me);
+    }
+
+    /** 專案、零件等資料以外鍵引用產品，被引用時由資料庫拒絕刪除。 */
+    @Transactional
+    public void deleteProduct(long id, int version, CurrentUser me) {
+        Product product = requireProduct(id);
+        TeamSubject subject = TeamSubject.product(id);
+        lifecycle.deleteHistory(subject);
+        teams.deleteTeam(subject);
+        try {
+            OptimisticLock.check(mapper.deleteProduct(id, version));
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict("in_use", "這個產品已被專案、零件或其他資料使用，不能刪除");
+        }
+        audit.record(me.id(), AuditAction.DELETE, target(product), snapshot(product), null, null);
+    }
+
+    // ---- 專案 ----
+
+    @Transactional(readOnly = true)
+    public PageResult<ProjectView> findProjects(String keyword, String phase, PageQuery page) {
+        String text = blankToNull(keyword);
+        String code = blankToNull(phase);
+        List<Project> rows = mapper.findProjects(text, code, page.size(), page.offset());
+        Map<Long, List<Ref>> products = rows.isEmpty() ? Map.of()
+                : mapper.findProductsOfProjects(rows.stream().map(Project::id).toList()).stream()
+                        .collect(Collectors.groupingBy(ProjectProductRow::projectId,
+                                Collectors.mapping(ProductService::ref, Collectors.toList())));
+        return PageResult.of(
+                rows.stream().map(r -> new ProjectView(r, products.getOrDefault(r.id(), List.of()))).toList(),
+                mapper.countProjects(text, code), page);
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectDetail getProject(long id, CurrentUser me) {
+        Project p = requireProject(id);
+        TeamSubject subject = TeamSubject.project(id);
+        return new ProjectDetail(p, lifecycle.progress(subject, p.phaseId()), productsOf(id), canEdit(subject, me));
+    }
+
+    @Transactional
+    public ProjectDetail createProject(String code, String name, LocalDate start, LocalDate end, Set<Long> productIds,
+            long managerId, CurrentUser me) {
+        requirePeriod(start, end);
+        String normalized = normalizeCode(code);
+        if (mapper.projectCodeExists(normalized)) {
+            throw ApiException.invalid("code", "duplicate_code", "已有相同代碼的專案");
+        }
+        long phaseId = lifecycle.initialPhase(TeamSubject.Kind.PROJECT);
+        long id = mapper.insertProject(normalized, name.strip(), start, end, phaseId, me.id());
+        saveProducts(id, productIds);
+        Project created = requireProject(id);
+        audit.record(me.id(), AuditAction.CREATE, target(created), null, snapshot(created, productsOf(id)), null);
+        TeamSubject subject = TeamSubject.project(id);
+        lifecycle.enter(subject, phaseId);
+        teams.assignFirstManager(subject, managerId, me.id());
+        return getProject(id, me);
+    }
+
+    @Transactional
+    public ProjectDetail updateProject(long id, String name, LocalDate start, LocalDate end, Set<Long> productIds,
+            Long phaseId, int version, CurrentUser me) {
+        Project before = requireProject(id);
+        List<Ref> productsBefore = productsOf(id);
+        requireEdit(TeamSubject.project(id), me);
+        requireSamePhase(phaseId, before.phaseId());
+        requirePeriod(start, end);
+        OptimisticLock.check(mapper.updateProject(id, name.strip(), start, end, version, me.id()));
+        mapper.deleteProjectProducts(id);
+        saveProducts(id, productIds);
+        Project after = requireProject(id);
+        audit.recordUpdate(me.id(), target(after), snapshot(before, productsBefore), snapshot(after, productsOf(id)));
+        return getProject(id, me);
+    }
+
+    private void saveProducts(long projectId, Set<Long> productIds) {
+        if (productIds.isEmpty()) {
+            throw ApiException.invalid("productIds", "product_required", "至少需要對應一個產品");
+        }
+        for (long productId : new TreeSet<>(productIds)) {
+            if (mapper.insertProjectProduct(projectId, productId) == 0) {
+                throw ApiException.invalid("productIds", "product_not_found", "選擇的產品不存在");
+            }
+        }
+    }
+
+    private List<Ref> productsOf(long projectId) {
+        return mapper.findProductsOfProjects(List.of(projectId)).stream().map(ProductService::ref).toList();
+    }
+
+    // ---- 共用 ----
+
+    private boolean canEdit(TeamSubject subject, CurrentUser me) {
+        return me.has(Permission.PRODUCT_MANAGE) || teams.isManager(subject, me);
+    }
+
+    private void requireEdit(TeamSubject subject, CurrentUser me) {
+        if (!canEdit(subject, me)) {
+            throw new AccessDeniedException("不是研發主管或團隊經理");
+        }
+    }
+
+    private static void requireSamePhase(Long requested, long current) {
+        if (requested != null && requested != current) {
+            throw ApiException.conflict("phase_review_required", "階段不能直接修改，請建立階段審查單");
+        }
+    }
+
+    private static void requirePeriod(LocalDate start, LocalDate end) {
+        if (end.isBefore(start)) {
+            throw ApiException.invalid("endDate", "invalid_period", "結束日期不能早於開始日期");
+        }
+    }
+
+    private Product requireProduct(long id) {
+        Product p = mapper.findProduct(id);
+        if (p == null) {
+            throw ApiException.notFound("產品");
+        }
+        return p;
+    }
+
+    private Project requireProject(long id) {
+        Project p = mapper.findProject(id);
+        if (p == null) {
+            throw ApiException.notFound("專案");
+        }
+        return p;
+    }
+
+    private static Ref ref(ProjectProductRow r) {
+        return new Ref(r.id(), r.code(), r.name());
+    }
+
+    private static String normalizeCode(String code) {
+        return code.strip().toUpperCase(Locale.ROOT);
+    }
+
+    private static String text(String s) {
+        return s == null ? "" : s.strip();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
+    }
+
+    private static AuditService.Target target(Product p) {
+        return new AuditService.Target(AuditSubject.PRODUCT, p.id(), p.code());
+    }
+
+    private static AuditService.Target target(Project p) {
+        return new AuditService.Target(AuditSubject.PROJECT, p.id(), p.code());
+    }
+
+    private static Map<String, Object> snapshot(Product p) {
+        return Map.of("code", p.code(), "name", p.name(), "description", p.description(), "phase", p.phaseLabel());
+    }
+
+    private static Map<String, Object> snapshot(Project p, List<Ref> products) {
+        return Map.of("code", p.code(), "name", p.name(), "startDate", p.startDate().toString(), "endDate",
+                p.endDate().toString(), "phase", p.phaseLabel(), "products", products.stream().map(Ref::code).toList());
+    }
+}

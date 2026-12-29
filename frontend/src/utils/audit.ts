@@ -5,13 +5,21 @@ export const ACTION_LABELS: Record<string, string> = {
   UPDATE: '修改',
   ACTIVATE: '啟用',
   DEACTIVATE: '停用',
+  DELETE: '刪除',
+  MEMBER_ADDED: '加入成員',
+  MEMBER_REMOVED: '移出成員',
   LOGIN: '登入成功',
   LOGIN_FAILED: '登入失敗',
   PASSWORD_CHANGED: '變更密碼',
   PASSWORD_RESET: '重設密碼',
 }
 
-export const SUBJECT_LABELS: Record<string, string> = { USER: '人員', ROLE: '角色' }
+export const SUBJECT_LABELS: Record<string, string> = {
+  USER: '人員',
+  ROLE: '角色',
+  PRODUCT: '產品',
+  PROJECT: '專案',
+}
 
 const FIELD_LABELS: Record<string, string> = {
   username: '帳號',
@@ -21,6 +29,13 @@ const FIELD_LABELS: Record<string, string> = {
   name: '名稱',
   code: '代碼',
   permissions: '權限',
+  description: '說明',
+  phase: '階段',
+  startDate: '開始日期',
+  endDate: '結束日期',
+  products: '對應產品',
+  member: '成員',
+  teamRole: '團隊角色',
 }
 
 function text(value: unknown): string {

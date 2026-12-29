@@ -4,6 +4,7 @@ import com.freeplm.access.AccessService.Deactivation;
 import com.freeplm.access.AccessService.IssuedPassword;
 import com.freeplm.access.AccessService.RoleView;
 import com.freeplm.access.AccessService.UserView;
+import com.freeplm.common.NoNullElements;
 import com.freeplm.common.PageQuery;
 import com.freeplm.common.PageResult;
 import jakarta.validation.Valid;
@@ -34,21 +35,21 @@ class AccessController {
 
     record CreateUser(
             @NotBlank @Pattern(regexp = "\\s*[A-Za-z0-9._-]{2,50}\\s*", message = "帳號為 2～50 個英數字、點、底線或連字號") String username,
-            @NotBlank @Size(max = 100) String displayName, @NotNull Set<@NotNull Long> roleIds) {
+            @NotBlank @Size(max = 100) String displayName, @NotNull @NoNullElements Set<Long> roleIds) {
     }
 
-    record UpdateUser(@NotBlank @Size(max = 100) String displayName, @NotNull Set<@NotNull Long> roleIds,
+    record UpdateUser(@NotBlank @Size(max = 100) String displayName, @NotNull @NoNullElements Set<Long> roleIds,
             @NotNull Integer version) {
     }
 
     record VersionOnly(@NotNull Integer version) {
     }
 
-    record CreateRole(@NotBlank @Size(max = 50) String name, @NotNull Set<@NotNull String> permissions) {
+    record CreateRole(@NotBlank @Size(max = 50) String name, @NotNull @NoNullElements Set<String> permissions) {
     }
 
     record UpdateRole(@NotBlank @Size(max = 50) String name, @NotNull Boolean active,
-            @NotNull Set<@NotNull String> permissions, @NotNull Integer version) {
+            @NotNull @NoNullElements Set<String> permissions, @NotNull Integer version) {
     }
 
     record PermissionView(String code, String group, String label) {

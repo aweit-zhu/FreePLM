@@ -7,7 +7,9 @@ import java.util.Set;
  */
 public enum AuditSubject {
     USER(false, "username", "displayName", "active", "roles"),
-    ROLE(false, "code", "name", "active", "permissions");
+    ROLE(false, "code", "name", "active", "permissions"),
+    PRODUCT(true, "code", "name", "description", "phase", "member", "teamRole"),
+    PROJECT(true, "code", "name", "startDate", "endDate", "phase", "products", "member", "teamRole");
 
     private final boolean historyVisibleToAll;
     private final Set<String> fields;

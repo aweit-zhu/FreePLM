@@ -10,6 +10,14 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { label: '首頁', icon: 'home', to: '/' },
   {
+    label: '工程資料',
+    icon: 'precision_manufacturing',
+    children: [
+      { label: '產品', icon: 'inventory_2', to: '/products' },
+      { label: '專案', icon: 'event_note', to: '/projects' },
+    ],
+  },
+  {
     label: '系統設定',
     icon: 'tune',
     children: [

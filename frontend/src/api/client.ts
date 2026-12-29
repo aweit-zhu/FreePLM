@@ -85,6 +85,7 @@ export const api = {
   get: <T>(path: string, query?: Query) => request<T>('GET', path, { query }),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, { body }),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
+  delete: <T>(path: string, query?: Query) => request<T>('DELETE', path, { query }),
   /** 登入流程本身使用，401 時不要求重新登入。 */
   raw: <T>(method: 'GET' | 'POST', path: string, body?: unknown) => request<T>(method, path, { body, relogin: false }),
 }

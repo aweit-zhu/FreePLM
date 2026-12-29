@@ -34,6 +34,7 @@ export interface User {
   mustChangePassword: boolean
   version: number
   roles: RoleRef[]
+  teams: string[]
 }
 
 export interface IssuedPassword {
@@ -75,4 +76,94 @@ export interface AuditEntry {
   beforeData: Record<string, unknown> | null
   afterData: Record<string, unknown> | null
   reason: string | null
+}
+
+/** 選單項目。 */
+export interface Option {
+  value: number
+  label: string
+}
+
+export interface Person {
+  id: number
+  username: string
+  displayName: string
+}
+
+export interface Ref {
+  id: number
+  code: string
+  name: string
+}
+
+export interface Phase {
+  id: number
+  code: string
+  label: string
+  category: string
+  requiresEc: boolean
+}
+
+export interface PhaseProgress {
+  currentId: number
+  phases: Phase[]
+  history: { id: number; label: string; enteredAt: string }[]
+}
+
+export interface Product extends Ref {
+  description: string
+  phaseId: number
+  phaseLabel: string
+  requiresEc: boolean
+  managers: string | null
+  version: number
+}
+
+export interface Project extends Ref {
+  startDate: string
+  endDate: string
+  runState: string
+  phaseId: number
+  phaseLabel: string
+  managers: string | null
+  version: number
+}
+
+/** 產品頁有 product 與 projects，專案頁有 project 與 products。 */
+export interface SubjectDetail {
+  product?: Product
+  project?: Project
+  projects?: Ref[]
+  products?: Ref[]
+  progress: PhaseProgress
+  canEdit: boolean
+  canDelete?: boolean
+}
+
+export interface TeamRole {
+  id: number
+  code: string
+  label: string
+  canEdit: boolean
+  canManage: boolean
+}
+
+export interface TeamMember {
+  id: number
+  userId: number
+  username: string
+  displayName: string
+  userActive: boolean
+  teamRoleId: number
+  roleCode: string
+  roleLabel: string
+  joinedOn: string
+  leftOn: string | null
+}
+
+export interface Team {
+  members: TeamMember[]
+  managerRole: string
+  canManage: boolean
+  canAssignManager: boolean
 }
