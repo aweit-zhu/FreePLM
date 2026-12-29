@@ -1,0 +1,44 @@
+name: freeplm
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?請先將 .env.example 複製為 .env}
+      FREEPLM_DB_OWNER_PASSWORD: ${FREEPLM_DB_OWNER_PASSWORD:?請設定 .env}
+      FREEPLM_DB_APP_PASSWORD: ${FREEPLM_DB_APP_PASSWORD:?請設定 .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./backend/db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-15432}:5432"
+    healthcheck:
+      # 經由 TCP 檢查，避免初始化期間的暫時服務被當成已就緒
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "freeplm_app", "-d", "freeplm"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      FREEPLM_DB_URL: jdbc:postgresql://db:5432/freeplm
+      FREEPLM_DB_OWNER_PASSWORD: ${FREEPLM_DB_OWNER_PASSWORD}
+      FREEPLM_DB_APP_PASSWORD: ${FREEPLM_DB_APP_PASSWORD}
+      FREEPLM_JWT_SECRET: ${FREEPLM_JWT_SECRET:?請設定 .env}
+      FREEPLM_ADMIN_PASSWORD: ${FREEPLM_ADMIN_PASSWORD:?請設定 .env}
+      FREEPLM_COOKIE_SECURE: ${FREEPLM_COOKIE_SECURE:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:

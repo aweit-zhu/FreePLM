@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: freeplm
+  datasource:
+    url: ${FREEPLM_DB_URL:jdbc:postgresql://localhost:15432/freeplm}
+    username: freeplm_app
+    password: ${FREEPLM_DB_APP_PASSWORD}
+  flyway:
+    url: ${spring.datasource.url}
+    user: freeplm_owner
+    password: ${FREEPLM_DB_OWNER_PASSWORD}
+  jackson:
+    default-property-inclusion: always
+  mvc:
+    problemdetails:
+      enabled: true
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 55MB
+mybatis:
+  type-handlers-package: com.freeplm.common
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+springdoc:
+  api-docs:
+    path: /api/openapi
+    enabled: ${FREEPLM_API_DOCS_ENABLED:true}
+  swagger-ui:
+    path: /api/docs
+    enabled: ${FREEPLM_API_DOCS_ENABLED:true}
+freeplm:
+  auth:
+    jwt-secret: ${FREEPLM_JWT_SECRET}
+    token-lifetime: 8h
+    cookie-secure: ${FREEPLM_COOKIE_SECURE:true}
+    max-failures: 5
+    lock-duration: 15m
+  # 資料庫沒有任何使用者時，以此密碼建立 admin 帳號，首次登入必須更換
+  initial-admin-password: ${FREEPLM_ADMIN_PASSWORD:}

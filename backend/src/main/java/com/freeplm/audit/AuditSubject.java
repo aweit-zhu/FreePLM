@@ -1,0 +1,28 @@
+package com.freeplm.audit;
+
+import java.util.Set;
+
+/**
+ * 稽核對象與可記錄的欄位。只有列在這裡的欄位會寫入，避免機密內容進入紀錄。
+ */
+public enum AuditSubject {
+    USER(false, "username", "displayName", "active", "roles"),
+    ROLE(false, "code", "name", "active", "permissions");
+
+    private final boolean historyVisibleToAll;
+    private final Set<String> fields;
+
+    AuditSubject(boolean historyVisibleToAll, String... fields) {
+        this.historyVisibleToAll = historyVisibleToAll;
+        this.fields = Set.of(fields);
+    }
+
+    /** 工程資料的單筆歷程開放給所有登入者；帳號與設定則需要稽核查詢權限。 */
+    public boolean historyVisibleToAll() {
+        return historyVisibleToAll;
+    }
+
+    boolean allows(String field) {
+        return fields.contains(field);
+    }
+}

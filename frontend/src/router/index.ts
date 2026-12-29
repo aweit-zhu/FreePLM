@@ -1,0 +1,69 @@
+import { type RouterHistory, createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    title?: string
+    public?: boolean
+    permission?: string
+  }
+}
+
+export function createAppRouter(history: RouterHistory = createWebHistory()) {
+  const router = createRouter({
+    history,
+    routes: [
+      { path: '/login', component: () => import('@/pages/LoginPage.vue'), meta: { public: true, title: '登入' } },
+      { path: '/password', component: () => import('@/pages/PasswordPage.vue'), meta: { title: '變更密碼' } },
+      {
+        path: '/',
+        component: () => import('@/layouts/MainLayout.vue'),
+        children: [
+          { path: '', component: () => import('@/pages/HomePage.vue'), meta: { title: '首頁' } },
+          {
+            path: 'settings/users',
+            component: () => import('@/pages/settings/UsersPage.vue'),
+            meta: { title: '人員', permission: 'access.manage' },
+          },
+          {
+            path: 'settings/roles',
+            component: () => import('@/pages/settings/RolesPage.vue'),
+            meta: { title: '角色與權限', permission: 'access.manage' },
+          },
+          {
+            path: 'settings/audit',
+            component: () => import('@/pages/settings/AuditPage.vue'),
+            meta: { title: '稽核紀錄', permission: 'audit.view' },
+          },
+          {
+            path: 'forbidden',
+            name: 'forbidden',
+            component: () => import('@/pages/MessagePage.vue'),
+            props: { icon: 'lock', title: '沒有權限', text: '你目前的角色不能使用這個頁面。需要使用時，請聯絡系統管理員。' },
+            meta: { title: '沒有權限' },
+          },
+          {
+            path: ':path(.*)*',
+            component: () => import('@/pages/MessagePage.vue'),
+            props: { icon: 'search_off', title: '找不到頁面', text: '網址可能已變更，請從左側選單重新選擇。' },
+            meta: { title: '找不到頁面' },
+          },
+        ],
+      },
+    ],
+  })
+
+  router.beforeEach(async (to) => {
+    const auth = useAuthStore()
+    if (!auth.loaded) await auth.load()
+    if (to.meta.public) return auth.me ? '/' : true
+    if (!auth.me) return { path: '/login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
+    if (auth.me.mustChangePassword && to.path !== '/password') return '/password'
+    if (to.meta.permission && !auth.can(to.meta.permission)) return { name: 'forbidden' }
+    return true
+  })
+  router.afterEach((to) => {
+    document.title = to.meta.title ? `${to.meta.title}｜FreePLM` : 'FreePLM'
+  })
+  return router
+}

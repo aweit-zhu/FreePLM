@@ -4,7 +4,7 @@
 
 - 全新專案，`FreePLM/` 目前只有規劃文件、介面原型、OpenSpec 與 Claude 設定。動機與範圍見 proposal.md。
 - 作品集既有專案使用 Spring Boot（Maven、MyBatis）與 Vue 3 + TypeScript + Quasar + Pinia，本專案沿用。
-- 開發機已有 JDK 17、Maven 3.8、Node 20 與 Docker。
+- 開發機已有 JDK 17、Maven 3.8 與 Docker。前端需要 Node.js 24：Node 20 已停止支援，且目前的 Vitest 與 Quasar 不再支援；使用 Docker 執行時不需另外安裝。
 - 規模假設：單一公司、數十位使用者、數萬筆零件、BOM 深度約 10 階。
 
 ## Goals / Non-Goals
@@ -28,7 +28,7 @@ FreePLM/
 ├─ backend/    Spring Boot，依功能分 package
 │   access / product / lifecycle / version / part / bom / attribute / document / storage / supplier /
 │   form / approval / integration / change / ecr / ecn / search /
-│   notification / dashboard / exchange / audit
+│   notification / dashboard / exchange / audit / common
 ├─ frontend/   Vue 3 + TypeScript + Quasar + Pinia + ECharts
 └─ docker-compose.yml   PostgreSQL、backend、frontend（Nginx）
 ```
@@ -39,7 +39,7 @@ FreePLM/
 
 | 項目 | 選擇 | 理由與替代方案 |
 |---|---|---|
-| 後端 | Java 17、Spring Boot | 與既有專案一致；版本取建立專案時仍受官方支援、且與 MyBatis starter 相容者 |
+| 後端 | Java 17、Spring Boot | 與既有專案一致；採用 Spring Boot 4.1，開源支援到 2027 年 7 月，且 MyBatis starter 4.1 以該版建置 |
 | 資料存取 | MyBatis | 既有專案已使用；BOM 遞迴查詢以原生 SQL 為主，JPA 幫助有限 |
 | 資料庫 | PostgreSQL | 支援遞迴 CTE、部分唯一索引與 JSONB；H2 無法完整驗證這些行為 |
 | Schema | Flyway | 版本化並可重建示範環境 |

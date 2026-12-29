@@ -1,0 +1,13 @@
+body {
+  background: #f5f7fa;
+}
+
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.prewrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
