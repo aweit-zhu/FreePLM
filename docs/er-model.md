@@ -2,7 +2,7 @@
 
 <!-- 此檔案由 docs/diagrams/build.mjs 產生，請勿直接修改 -->
 
-共 70 張資料表，依功能分為 11 組，目前已建立 38 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
+共 70 張資料表，依功能分為 11 組，目前已建立 47 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
 
 - 綠色是已建立的資料表，藍色是規劃中的資料表。點選圖片可以放大。
 - 連線由上層資料表連到下層的外鍵欄位；右端分岔表示多筆，直線表示最多一筆。
@@ -117,7 +117,7 @@
 | `release_form` | 發行類單據共用資料（Item Change、BOM Apply、Document Change、ECN） | 規劃中 |
 | `form_item` | 發行類單據的受影響項目 | 規劃中 |
 | `ecn_task` | ECN 執行項目 | 規劃中 |
-| `doc_comment` | 單據留言 | 規劃中 |
+| `doc_comment` | 單據留言 | 已建立 |
 
 ## 單據設定與共用單據
 
@@ -131,14 +131,14 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `form_type` | 單據類型 | 規劃中 |
-| `form_type_version` | 單據類型的發布版本 | 規劃中 |
-| `form_field` | 自訂屬性 | 規劃中 |
-| `form_state` | 狀態 | 規劃中 |
-| `form_transition` | 狀態切換 | 規劃中 |
-| `form_action` | 流程動作 | 規劃中 |
-| `form` | 所有單據的共用主檔 | 規劃中 |
-| `form_attachment` | 單據附件 | 規劃中 |
+| `form_type` | 單據類型 | 已建立 |
+| `form_type_version` | 單據類型的發布版本 | 已建立 |
+| `form_field` | 自訂屬性 | 已建立 |
+| `form_state` | 狀態 | 已建立 |
+| `form_transition` | 狀態切換 | 已建立 |
+| `form_action` | 流程動作 | 已建立 |
+| `form` | 所有單據的共用主檔 | 已建立 |
+| `form_attachment` | 單據附件 | 已建立 |
 | `webhook_endpoint` | 已登記的外部程式 | 規劃中 |
 | `webhook_delivery` | 外部呼叫紀錄 | 規劃中 |
 

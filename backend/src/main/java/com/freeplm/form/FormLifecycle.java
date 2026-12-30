@@ -1,0 +1,109 @@
+package com.freeplm.form;
+
+import com.freeplm.audit.AuditAction;
+import com.freeplm.audit.AuditService;
+import com.freeplm.audit.AuditSubject;
+import com.freeplm.common.ApiException;
+import com.freeplm.common.ApiException.FieldError;
+import com.freeplm.form.FormActionHandler.FormContext;
+import com.freeplm.form.FormConfig.Action;
+import com.freeplm.form.FormConfig.ActionEvent;
+import com.freeplm.form.FormConfig.State;
+import com.freeplm.form.FormConfig.Transition;
+import com.freeplm.form.FormMapper.AttachmentRow;
+import com.freeplm.form.FormMapper.FormRow;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 單據的狀態切換。內建動作與狀態變更在同一交易，任一動作失敗時全部回復。
+ * 誰可以執行由呼叫者檢查。
+ */
+@Service
+public class FormLifecycle {
+
+    private final FormMapper mapper;
+    private final FormTypeService types;
+    private final FormAttributes attributes;
+    private final FormActions actions;
+    private final AuditService audit;
+
+    FormLifecycle(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormActions actions,
+            AuditService audit) {
+        this.mapper = mapper;
+        this.types = types;
+        this.attributes = attributes;
+        this.actions = actions;
+        this.audit = audit;
+    }
+
+    /**
+     * 執行設定中的切換；設定沒有這個切換時拒絕。
+     *
+     * @param toState 目標狀態，只有手動與系統切換需要指定，其他為 null
+     * @param actorId 為空代表由系統觸發
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void fire(long formId, FormEvent event, String toState, Long actorId, String reason) {
+        if (mapper.lock(formId) == null) {
+            throw ApiException.notFound("單據");
+        }
+        FormRow form = mapper.findForm(formId);
+        FormConfig config = types.config(form.typeVersionId());
+        Transition transition = config.transitions().stream()
+                .filter(t -> t.from().equals(form.stateCode()) && t.event() == event && (toState == null || t.to().equals(toState)))
+                .findFirst().orElseThrow(() -> ApiException.conflict("invalid_transition",
+                        "「" + form.stateLabel() + "」的單據不能執行「" + event.label() + "」"));
+        if (event == FormEvent.SUBMIT) {
+            requireComplete(form, config);
+        }
+        State target = config.state(transition.to());
+        actionsOf(event, target).forEach(e -> {
+            for (Action a : config.actions()) {
+                if (a.event() == e) {
+                    actions.run(a.handler(), new FormContext(formId, form.typeCode(), form.ownerId(), actorId, a.settings()));
+                }
+            }
+        });
+        mapper.updateState(formId, target.code(), target.category().closed(), event == FormEvent.CANCEL ? reason : null, actorId);
+        audit.record(actorId, AuditAction.STATE_CHANGED, target(form), Map.of("state", form.stateLabel()),
+                Map.of("state", target.label()), reason);
+    }
+
+    private static Stream<ActionEvent> actionsOf(FormEvent event, State target) {
+        List<ActionEvent> result = new ArrayList<>();
+        switch (event) {
+            case SUBMIT -> result.add(ActionEvent.SUBMIT);
+            case APPROVE -> result.add(ActionEvent.APPROVE);
+            case RETURN -> result.add(ActionEvent.RETURN);
+            case REJECT -> result.add(ActionEvent.REJECT);
+            default -> {
+                // 其他事件只在結案時有動作
+            }
+        }
+        if (target.category() == StateCategory.COMPLETED) {
+            result.add(ActionEvent.CLOSE);
+        }
+        return result.stream();
+    }
+
+    private void requireComplete(FormRow form, FormConfig config) {
+        List<FieldError> missing = attributes.missingAtSubmit(config, form.attributes(), mapper.findAttachments(form.id())
+                .stream().map(AttachmentRow::fieldKey).filter(Objects::nonNull).collect(Collectors.toSet()));
+        if (!missing.isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "incomplete", "還有送簽前必填的內容尚未填寫", missing);
+        }
+    }
+
+    static AuditService.Target target(FormRow form) {
+        return new AuditService.Target(AuditSubject.FORM, form.id(), form.formNumber());
+    }
+}

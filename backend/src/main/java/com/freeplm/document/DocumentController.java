@@ -8,21 +8,16 @@ import com.freeplm.document.DocumentMapper.DocumentRow;
 import com.freeplm.document.DocumentMapper.PartDocument;
 import com.freeplm.document.DocumentService.DocumentDetail;
 import com.freeplm.document.DocumentService.SavedFiles;
-import com.freeplm.storage.StoredFiles.Content;
+import com.freeplm.storage.FileResponses;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -110,19 +105,11 @@ class DocumentController {
         service.unlinkPart(id, partId, me);
     }
 
-    /** confirmed 代表使用者已知道這不是現行版次。不支援部分下載，因此一次下載只有一筆稽核紀錄。 */
+    /** confirmed 代表使用者已知道這不是現行版次。 */
     @GetMapping("/document-revisions/{revisionId}/files/{fileId}")
     void download(@PathVariable long revisionId, @PathVariable long fileId,
             @RequestParam(defaultValue = "false") boolean preview, @RequestParam(defaultValue = "false") boolean confirmed,
             @AuthenticationPrincipal CurrentUser me, HttpServletResponse response) throws IOException {
-        Content file = service.open(revisionId, fileId, preview, confirmed, me);
-        try (InputStream in = file.stream()) {
-            response.setContentType(file.previewable() ? file.contentType() : MediaType.APPLICATION_OCTET_STREAM_VALUE);
-            response.setContentLengthLong(file.size());
-            response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                    (preview ? ContentDisposition.inline() : ContentDisposition.attachment())
-                            .filename(file.name(), StandardCharsets.UTF_8).build().toString());
-            in.transferTo(response.getOutputStream());
-        }
+        FileResponses.write(service.open(revisionId, fileId, preview, confirmed, me), preview, response);
     }
 }

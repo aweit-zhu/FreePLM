@@ -66,6 +66,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             props: (r) => ({ id: Number(r.params.id), openRevision: Number(r.query.revision) || undefined }),
             meta: { title: '文件' },
           },
+          { path: 'forms', component: () => import('@/pages/forms/FormListPage.vue'), meta: { title: '單據' } },
+          {
+            path: 'forms/:id(\\d+)',
+            component: () => import('@/pages/forms/FormPage.vue'),
+            props: (r) => ({ id: Number(r.params.id) }),
+            meta: { title: '單據' },
+          },
           {
             path: 'settings/users',
             component: () => import('@/pages/settings/UsersPage.vue'),

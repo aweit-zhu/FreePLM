@@ -7,6 +7,7 @@ export const SEARCH_KINDS: Record<SearchKind, { label: string; path: string; col
   PART: { label: '零件', path: '/parts', color: 'primary' },
   BOM: { label: 'BOM', path: '/boms', color: 'teal-8' },
   DOCUMENT: { label: '文件', path: '/documents', color: 'orange-10' },
+  FORM: { label: '單據', path: '/forms', color: 'pink-9' },
 }
 
 export interface SearchState {

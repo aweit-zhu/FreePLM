@@ -40,13 +40,13 @@ class AccessTest extends IntegrationTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "ADMIN | access.manage audit.view setting.master_data setting.attribute setting.lifecycle setting.form_type setting.workflow setting.program setting.storage ecr.create",
-            "RD_ENGINEER | part.edit document.edit change.part.create change.document.create ecr.create",
-            "RD_MANAGER | product.manage part.change_scope checkout.force_cancel ecr.create",
-            "QA | manufacturer_part.approve ecr.create",
-            "PURCHASING | supplier.manage ecr.create",
-            "MANUFACTURING | ecr.create",
-            "DOC_CONTROL | document.edit change.document.create part.waive_duplicate ecn.close ecr.create",
+            "ADMIN | access.manage audit.view setting.master_data setting.attribute setting.lifecycle setting.form_type setting.workflow setting.program setting.storage ecr.create form.create",
+            "RD_ENGINEER | part.edit document.edit change.part.create change.document.create ecr.create form.create",
+            "RD_MANAGER | product.manage part.change_scope checkout.force_cancel ecr.create form.create",
+            "QA | manufacturer_part.approve ecr.create form.create",
+            "PURCHASING | supplier.manage ecr.create form.create",
+            "MANUFACTURING | ecr.create form.create",
+            "DOC_CONTROL | document.edit change.document.create part.waive_duplicate ecn.close ecr.create form.create",
             "VIEWER | ''"})
     void builtInRoleDefaults(String role, String expected) {
         Set<String> actual = json.convertValue(me(loginAs(role)).path("permissions"), json.getTypeFactory()

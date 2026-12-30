@@ -5,6 +5,7 @@ import type { DocumentDetail, StoredFile } from '@/api/types'
 import AttributeValues from '@/components/AttributeValues.vue'
 import AuditHistory from '@/components/AuditHistory.vue'
 import CheckoutBar from '@/components/CheckoutBar.vue'
+import FileTable from '@/components/FileTable.vue'
 import IterationPanel from '@/components/IterationPanel.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import MessagePage from '@/pages/MessagePage.vue'
@@ -13,7 +14,6 @@ import { STATES, isReleased, revisionLabel } from '@/pages/parts/parts'
 import { useAutosave } from '@/utils/autosave'
 import { notifyError } from '@/utils/notify'
 import DocumentEditor from './DocumentEditor.vue'
-import DocumentFiles from './DocumentFiles.vue'
 import DocumentPartsPanel from './DocumentPartsPanel.vue'
 import { DOCUMENT_TYPES } from './documents'
 
@@ -163,12 +163,13 @@ onMounted(() => load(props.openRevision))
             </template>
             <attribute-values :fields="detail.attributes" :values="detail.content.attributes" :editing="!isReleased(revision)" />
           </dl>
-          <document-files
-            :revision-id="detail.revisionId"
+          <file-table
+            title="檔案"
+            :source="`/document-revisions/${detail.revisionId}/files`"
             :files="detail.files"
             :editing="editing"
             :uploading="uploading"
-            :version-note="versionNote"
+            :note="versionNote"
             @upload="upload"
             @remove="remove"
           />

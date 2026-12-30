@@ -1,5 +1,5 @@
 import { api } from '@/api/client'
-import type { Option, Page, Person, Product } from '@/api/types'
+import type { Option, Page, Person, Product, Project } from '@/api/types'
 
 /** 產品與專案共用畫面，差異集中在這裡。 */
 export type Kind = 'PRODUCT' | 'PROJECT'
@@ -21,3 +21,6 @@ export const searchPeople = async (keyword: string): Promise<Option[]> =>
 
 export const searchProducts = async (keyword: string): Promise<Option[]> =>
   (await api.get<Page<Product>>('/products', { keyword })).items.map((p) => ({ value: p.id, label: `${p.code} ${p.name}` }))
+
+export const searchProjects = async (keyword: string): Promise<Option[]> =>
+  (await api.get<Page<Project>>('/projects', { keyword })).items.map((p) => ({ value: p.id, label: `${p.code} ${p.name}` }))

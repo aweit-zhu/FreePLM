@@ -27,6 +27,10 @@ describe('選單', () => {
     const group = visibleNav(NAV, () => false).find((n) => n.label === '工程資料')
     expect(group?.children?.map((c) => c.label)).toEqual(['產品', '專案', '零件', 'BOM', '文件'])
   })
+  it('單據開放給所有登入者檢視', () => {
+    const group = visibleNav(NAV, () => false).find((n) => n.label === '變更單據')
+    expect(group?.children?.map((c) => c.to)).toEqual(['/forms'])
+  })
   it('只顯示有權限的設定頁', () => {
     const settings = visibleNav(NAV, (p) => p === 'audit.view').find((n) => n.label === '系統設定')
     expect(settings?.children?.map((c) => c.label)).toEqual(['稽核紀錄'])

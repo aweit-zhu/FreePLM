@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
 import type { StoredFile } from '@/api/types'
-import { downloadFile, fileProblem, formatBytes } from '@/pages/documents/documents'
+import { downloadFile, fileProblem, formatBytes } from '@/utils/files'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -35,7 +35,7 @@ describe('下載與上傳', () => {
     const fetch = vi.fn(async () => notCurrent())
     vi.stubGlobal('fetch', fetch)
     const confirm = vi.fn(async () => false)
-    await downloadFile(3, file, confirm)
+    await downloadFile('/document-revisions/3/files', file, confirm)
     expect(confirm).toHaveBeenCalledWith('A 版已被新版取代，這不是現行版次')
     expect(fetch).toHaveBeenCalledTimes(1)
   })

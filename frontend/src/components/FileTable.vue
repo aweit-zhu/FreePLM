@@ -4,10 +4,17 @@ import { onBeforeUnmount, ref } from 'vue'
 import type { StoredFile } from '@/api/types'
 import { formatTime } from '@/utils/audit'
 import { notifyError } from '@/utils/notify'
-import { ACCEPTED, downloadFile, fileProblem, formatBytes, previewFile } from './documents'
+import { ACCEPTED, downloadFile, fileProblem, formatBytes, previewFile } from '@/utils/files'
 
-/** 一個版次的檔案。editing 時可以上傳與移除，由上層儲存。 */
-const props = defineProps<{ revisionId: number; files: StoredFile[]; editing: boolean; uploading: boolean; versionNote: string }>()
+/** 文件與單據的檔案清單。source 為檔案所在的 API 路徑，note 顯示於預覽畫面。editing 時可以上傳與移除，由上層儲存。 */
+const props = defineProps<{
+  source: string
+  title: string
+  note: string
+  files: StoredFile[]
+  editing: boolean
+  uploading: boolean
+}>()
 const emit = defineEmits<{ upload: [files: File[]]; remove: [file: StoredFile] }>()
 const $q = useQuasar()
 const input = ref<HTMLInputElement>()
@@ -48,10 +55,10 @@ const confirm = (reason: string) =>
       .onCancel(() => resolve(false))
   })
 
-const download = (file: StoredFile) => run(file, () => downloadFile(props.revisionId, file, confirm))
+const download = (file: StoredFile) => run(file, () => downloadFile(props.source, file, confirm))
 const open = (file: StoredFile) =>
   run(file, async () => {
-    const blob = await previewFile(props.revisionId, file)
+    const blob = await previewFile(props.source, file)
     preview.value = { file, url: URL.createObjectURL(blob), image: blob.type.startsWith('image/') }
   })
 
@@ -64,9 +71,9 @@ onBeforeUnmount(close)
 
 <template>
   <div class="row items-center q-mt-lg q-mb-sm">
-    <h3 class="col text-subtitle1 text-weight-medium q-my-none">檔案</h3>
+    <h3 class="col text-subtitle1 text-weight-medium q-my-none">{{ title }}</h3>
     <template v-if="editing">
-      <input ref="input" type="file" multiple hidden aria-label="選擇檔案" :accept="ACCEPTED.map((e) => `.${e}`).join(',')" @change="pick" />
+      <input ref="input" type="file" multiple hidden :aria-label="`選擇${title}`" :accept="ACCEPTED.map((e) => `.${e}`).join(',')" @change="pick" />
       <q-btn outline color="primary" icon="upload_file" label="上傳檔案" :loading="uploading" @click="input!.click()" />
     </template>
   </div>
@@ -125,14 +132,14 @@ onBeforeUnmount(close)
       </tr>
     </tbody>
   </q-markup-table>
-  <p v-else class="text-grey-8">{{ editing ? '還沒有檔案，請上傳。' : '還沒有檔案。' }}</p>
+  <p v-else class="text-grey-8">{{ editing ? `還沒有${title}，請上傳。` : `還沒有${title}。` }}</p>
 
   <q-dialog :model-value="!!preview" @update:model-value="close">
     <q-card v-if="preview" class="column no-wrap" style="width: 1100px; max-width: 95vw; height: 90vh">
       <q-card-section class="row items-center no-wrap">
         <div class="col">
           <h2 class="text-h6 q-my-none prewrap">{{ preview.file.name }}</h2>
-          <div class="text-body2 text-grey-8">{{ versionNote }}</div>
+          <div class="text-body2 text-grey-8">{{ note }}</div>
         </div>
         <q-btn flat color="primary" label="下載" @click="download(preview.file)" />
         <q-btn v-close-popup flat round icon="close" aria-label="關閉" />

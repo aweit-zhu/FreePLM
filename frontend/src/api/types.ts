@@ -11,7 +11,7 @@ export interface Page<T> {
   size: number
 }
 
-export type SearchKind = 'PRODUCT' | 'PROJECT' | 'PART' | 'BOM' | 'DOCUMENT'
+export type SearchKind = 'PRODUCT' | 'PROJECT' | 'PART' | 'BOM' | 'DOCUMENT' | 'FORM'
 
 /** revisionId、version 與 state 在沒有版次的資料為 null；latest 為 false 代表舊版次。 */
 export interface SearchHit {
@@ -577,4 +577,110 @@ export interface Usage {
   baseQuantity: number
   substitute: boolean
   productItemOf: string | null
+}
+
+export type FormFieldType =
+  | 'TEXT'
+  | 'LONG_TEXT'
+  | 'NUMBER'
+  | 'DATE'
+  | 'SELECT'
+  | 'PERSON'
+  | 'PART'
+  | 'BOM'
+  | 'DOCUMENT'
+  | 'PRODUCT'
+  | 'PROJECT'
+  | 'FORM'
+  | 'ATTACHMENT'
+  | 'CORE'
+
+/** locked 為內建單據的欄位，由各單據的專屬畫面處理。 */
+export interface FormField {
+  key: string
+  label: string
+  dataType: FormFieldType
+  requiredAt: 'CREATE' | 'SUBMIT' | 'OPTIONAL'
+  options: { choices: string[]; maxLength: number | null; min: number | null; max: number | null }
+  searchable: boolean
+  locked: boolean
+}
+
+export type StateCategory = 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'IN_PROGRESS' | 'COMPLETED' | 'TERMINATED'
+
+export interface FormState {
+  code: string
+  label: string
+  category: StateCategory
+  locked: boolean
+}
+
+export interface FormType {
+  id: number
+  code: string
+  name: string
+  active: boolean
+  canCreate: boolean
+  fields: FormField[]
+  states: FormState[]
+}
+
+export interface FormSummary {
+  id: number
+  formNumber: string
+  typeId: number
+  typeCode: string
+  typeName: string
+  title: string
+  stateCode: string
+  stateLabel: string
+  category: StateCategory
+  ownerId: number
+  ownerName: string
+  ownerActive: boolean
+  productId: number | null
+  projectId: number | null
+  teamCode: string
+  teamName: string
+  cancelReason: string | null
+  createdAt: string
+  updatedAt: string
+  closedAt: string | null
+  version: number
+}
+
+/** value 為儲存的內容，text 為顯示文字；引用的資料已刪除時 text 為 null。 */
+export interface FormValue {
+  value: string
+  text: string | null
+}
+
+export type FormValues = Record<string, FormValue>
+
+export interface FormRow {
+  form: FormSummary
+  values: FormValues
+}
+
+/** fieldKey 為附件屬性的代碼，null 為一般附件。 */
+export interface FormAttachment {
+  fieldKey: string | null
+  file: StoredFile
+}
+
+export interface FormDetail {
+  form: FormSummary
+  fields: FormField[]
+  values: FormValues
+  attachments: FormAttachment[]
+  canEdit: boolean
+  canCancel: boolean
+  manualStates: FormState[]
+}
+
+export interface FormComment {
+  id: number
+  authorName: string
+  body: string
+  createdAt: string
 }

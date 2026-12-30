@@ -21,6 +21,11 @@ export const NAV: NavItem[] = [
     ],
   },
   {
+    label: '變更單據',
+    icon: 'approval',
+    children: [{ label: '單據', icon: 'assignment', to: '/forms' }],
+  },
+  {
     label: '系統設定',
     icon: 'tune',
     children: [

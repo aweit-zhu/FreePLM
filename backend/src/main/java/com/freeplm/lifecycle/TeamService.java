@@ -57,6 +57,17 @@ public class TeamService implements UnfinishedWorkProvider, UserTeamProvider {
         return mapper.isManager(team, user.id());
     }
 
+    /** 是否為團隊中擔任指定角色的現任成員。 */
+    public boolean hasRole(TeamSubject team, long userId, long roleId) {
+        return mapper.findMembers(team).stream()
+                .anyMatch(m -> m.leftOn() == null && m.userId() == userId && m.teamRoleId() == roleId);
+    }
+
+    /** 啟用中的團隊角色與名稱。 */
+    public Map<Long, String> activeRoles() {
+        return mapper.findRoles().stream().filter(TeamRole::active).collect(Collectors.toMap(TeamRole::id, TeamRole::label));
+    }
+
     /** 建立產品或專案時指派第一位經理。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void assignFirstManager(TeamSubject team, long userId, long actorId) {

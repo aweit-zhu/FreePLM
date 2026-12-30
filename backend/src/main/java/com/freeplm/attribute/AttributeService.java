@@ -7,6 +7,7 @@ import com.freeplm.audit.AuditService;
 import com.freeplm.audit.AuditSubject;
 import com.freeplm.common.ApiException;
 import com.freeplm.common.ApiException.FieldError;
+import com.freeplm.common.Decimals;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.common.TransactionLock;
 import com.freeplm.common.TransactionLock.Scope;
@@ -56,7 +57,6 @@ public class AttributeService {
     }
 
     private static final int MAX_TEXT = 1000;
-    private static final int MAX_DIGITS = 15;
 
     private final AttributeMapper mapper;
     private final Map<AttributeTarget, AttributeUsage> usages;
@@ -315,26 +315,14 @@ public class AttributeService {
                 }
             }
             case NUMBER -> {
-                BigDecimal number = number(text);
+                BigDecimal number = Decimals.parse(text);
                 if (number == null) {
-                    return "須為 " + MAX_DIGITS + " 位數以內的數字";
+                    return "須為 " + Decimals.MAX_DIGITS + " 位數以內的數字";
                 }
                 result.put(key(a), number);
             }
         }
         return null;
-    }
-
-    private static BigDecimal number(String text) {
-        try {
-            BigDecimal n = new BigDecimal(text).stripTrailingZeros();
-            if (n.precision() > MAX_DIGITS || n.scale() > MAX_DIGITS || n.scale() < -MAX_DIGITS) {
-                return null;
-            }
-            return n.scale() < 0 ? n.setScale(0) : n;
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     private static String key(Attribute a) {
