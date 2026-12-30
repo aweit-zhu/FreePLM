@@ -39,6 +39,24 @@ server:
   forward-headers-strategy: native
   error:
     include-message: never
+logging:
+  level:
+    # 設為 debug 時印出 SQL、參數與筆數
+    com.freeplm: ${FREEPLM_LOG_LEVEL:info}
+    # 每 2 秒執行一次的背景查詢，不印出以免洗版
+    com.freeplm.approval.ApprovalMapper.claimCall: info
+    com.freeplm.approval.ApprovalMapper.findOverdueCalls: info
+    com.freeplm.webhook.DeliveryMapper.claim: info
+    # 參數含密碼雜湊，不可寫入 log
+    com.freeplm.access.AccessMapper.insertUser: info
+    com.freeplm.access.AuthMapper.updatePassword: info
+  file:
+    # 預設只輸出到 Console；設定路徑後同時寫入檔案
+    name: ${FREEPLM_LOG_FILE:}
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 30
 management:
   endpoints:
     web:
