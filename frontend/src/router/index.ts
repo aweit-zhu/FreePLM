@@ -59,6 +59,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             props: (r) => ({ id: Number(r.params.id), openRevision: Number(r.query.revision) || undefined }),
             meta: { title: 'BOM' },
           },
+          { path: 'documents', component: () => import('@/pages/documents/DocumentListPage.vue'), meta: { title: '文件' } },
+          {
+            path: 'documents/:id(\\d+)',
+            component: () => import('@/pages/documents/DocumentPage.vue'),
+            props: (r) => ({ id: Number(r.params.id), openRevision: Number(r.query.revision) || undefined }),
+            meta: { title: '文件' },
+          },
           {
             path: 'settings/users',
             component: () => import('@/pages/settings/UsersPage.vue'),
@@ -78,6 +85,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             path: 'settings/attributes',
             component: () => import('@/pages/settings/AttributesPage.vue'),
             meta: { title: '自訂屬性', permission: 'setting.attribute' },
+          },
+          {
+            path: 'settings/storage',
+            component: () => import('@/pages/settings/StoragePage.vue'),
+            meta: { title: '儲存位置', permission: 'setting.storage' },
           },
           {
             path: 'settings/audit',

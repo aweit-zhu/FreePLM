@@ -187,7 +187,7 @@ class PartService {
         });
     }
 
-    /** 未發行的零件連同自己的 BOM 草稿一併刪除。文件與單據以外鍵引用零件；未逐一列出的引用由資料庫拒絕。 */
+    /** 未發行的零件連同自己的 BOM 草稿一併刪除。單據以外鍵引用零件；未逐一列出的引用由資料庫拒絕。 */
     @Transactional
     public void delete(long id, int version, CurrentUser me) {
         mapper.lockPart(id);
@@ -204,6 +204,10 @@ class PartService {
         List<String> parents = structure.findBomsUsing(id);
         if (!parents.isEmpty()) {
             throw ApiException.conflict("in_use", "零件仍被使用，不能刪除：" + String.join("、", parents) + " 的 BOM");
+        }
+        List<String> documents = structure.findDocuments(id);
+        if (!documents.isEmpty()) {
+            throw ApiException.conflict("in_use", "零件仍被使用，不能刪除：文件 " + String.join("、", documents) + " 的關聯零件");
         }
         versions.requireNotHeldByOthers(VersionKind.PART, revisions.get(0).id(), me);
         Map<String, Object> old = data.snapshot(part);

@@ -35,6 +35,10 @@ interface StructureMapper {
     record RevisionSide(long id, long partId, String version, boolean released, LocalDate effectiveFrom) {
     }
 
+    /** files 為檔名，以頓號分隔。 */
+    record DocumentSide(long id, String documentNumber, String name, String version, boolean released, String files) {
+    }
+
     record BomSide(long id, String version, boolean released) {
     }
 
@@ -140,6 +144,17 @@ interface StructureMapper {
             FROM part_revision r WHERE r.id = #{id}
             """)
     RevisionSide findPartRevision(@Param("id") long id);
+
+    /** 關聯文件在指定日期有效的版次，或 working 時最新的已入庫版次。 */
+    @Select("SELECT r.document_id AS id, d.document_number, r.name, " + VERSION + """
+             AS version, r.status = 'RELEASED' AS released,
+                   (SELECT string_agg(s.original_name, '、' ORDER BY f.sort_order) FROM document_file f
+                    JOIN stored_file s ON s.id = f.stored_file_id WHERE f.document_revision_id = r.id) AS files
+            FROM document_revision_at(#{date}, #{working}) r JOIN document d ON d.id = r.document_id
+            JOIN part_document x ON x.document_id = d.id WHERE x.part_id = #{partId} ORDER BY d.id
+            """)
+    List<DocumentSide> findDocumentsAt(@Param("partId") long partId, @Param("date") LocalDate date,
+            @Param("working") boolean working);
 
     @Select("SELECT r.id, " + VERSION + """
              AS version, r.status = 'RELEASED' AS released

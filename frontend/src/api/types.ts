@@ -11,7 +11,7 @@ export interface Page<T> {
   size: number
 }
 
-export type SearchKind = 'PRODUCT' | 'PROJECT' | 'PART' | 'BOM'
+export type SearchKind = 'PRODUCT' | 'PROJECT' | 'PART' | 'BOM' | 'DOCUMENT'
 
 /** revisionId、version 與 state 在沒有版次的資料為 null；latest 為 false 代表舊版次。 */
 export interface SearchHit {
@@ -335,7 +335,7 @@ export interface PartContent {
   attributes: Record<string, string | number>
 }
 
-export type VersionKind = 'PART' | 'BOM'
+export type VersionKind = 'PART' | 'BOM' | 'DOCUMENT'
 
 /** 出庫狀態。denied 為不能出庫的原因；workingCopy 與 version 只提供給出庫者。 */
 export interface Checkout<T = unknown> {
@@ -385,6 +385,87 @@ export interface PartComparison {
   right: PartSide
   part: Comparison
   bom: Comparison | null
+  documents: Comparison
+}
+
+export type DocumentType = 'DRAWING' | 'SPECIFICATION' | 'TEST_REPORT' | 'OTHER'
+
+export interface DocumentRow {
+  id: number
+  documentNumber: string
+  type: DocumentType
+  name: string
+  revisionId: number
+  rev: string
+  iterationNo: number
+  state: RevisionState
+  currentRev: string | null
+  obsolete: boolean
+  checkedOutBy: number | null
+  checkedOutByName: string | null
+}
+
+export interface DocumentRevision extends BomRevision {
+  name: string
+}
+
+/** available 為 false 代表檔案所在的儲存位置目前無法使用。 */
+export interface StoredFile {
+  id: number
+  name: string
+  size: number
+  sha256: string
+  previewable: boolean
+  available: boolean
+  createdAt: string
+  createdByName: string | null
+}
+
+export interface DocumentContent {
+  type: DocumentType
+  name: string
+  attributes: Record<string, string | number>
+  files: number[]
+}
+
+export interface DocumentDetail {
+  document: { id: number; documentNumber: string; type: DocumentType; obsoleteFrom: string | null; obsolete: boolean }
+  revisions: DocumentRevision[]
+  revisionId: number
+  content: DocumentContent
+  files: StoredFile[]
+  parts: { id: number; partNumber: string; name: string; common: boolean }[]
+  checkout: Checkout<DocumentContent>
+  attributes: AttributeField[]
+  canLink: boolean
+}
+
+export interface PartDocument {
+  id: number
+  documentNumber: string
+  type: DocumentType
+  name: string
+  currentRevisionId: number | null
+  currentRev: string | null
+  effectiveFrom: string | null
+  obsolete: boolean
+}
+
+export type StorageStatus = 'WRITABLE' | 'READ_ONLY' | 'DISABLED'
+
+export interface StorageLocation {
+  id: number
+  name: string
+  path: string
+  current: boolean
+  status: StorageStatus
+  warnPercent: number
+  available: boolean
+  totalBytes: number | null
+  usedBytes: number | null
+  nearlyFull: boolean
+  fileCount: number
+  version: number
 }
 
 export interface BomRow {

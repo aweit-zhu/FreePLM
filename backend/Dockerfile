@@ -9,6 +9,8 @@ FROM eclipse-temurin:17-jre-alpine
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=build /src/target/freeplm.jar app.jar
+# 具名 volume 第一次建立時沿用這個資料夾的擁有者
+RUN mkdir -p /data/files && chown -R app:app /data
 USER app
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=6 \

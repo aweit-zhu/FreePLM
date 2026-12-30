@@ -12,6 +12,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import MessagePage from '@/pages/MessagePage.vue'
 import StructurePanel from '@/pages/boms/StructurePanel.vue'
 import WhereUsedPanel from '@/pages/boms/WhereUsedPanel.vue'
+import PartDocumentsPanel from '@/pages/documents/PartDocumentsPanel.vue'
 import { formatTime } from '@/utils/audit'
 import { useAutosave } from '@/utils/autosave'
 import { notifyError, notifySuccess } from '@/utils/notify'
@@ -133,6 +134,7 @@ onMounted(load)
         <q-tab name="info" label="基本資料" />
         <q-tab v-if="detail.bomId || revision.source === 'MAKE'" name="bom" label="BOM" />
         <q-tab name="used" label="用在哪裡" />
+        <q-tab name="documents" label="文件" />
         <q-tab name="revisions" label="版次歷程" />
         <q-tab name="duplicates" label="相似零件" />
         <q-tab name="history" label="異動歷程" />
@@ -194,6 +196,7 @@ onMounted(load)
           </template>
         </q-tab-panel>
         <q-tab-panel name="used"><where-used-panel :key="loaded" :part-id="id" /></q-tab-panel>
+        <q-tab-panel name="documents"><part-documents-panel :key="loaded" :part-id="id" /></q-tab-panel>
         <q-tab-panel name="revisions">
           <q-markup-table flat bordered wrap-cells>
             <thead>

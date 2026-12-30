@@ -76,25 +76,31 @@ interface VersionMapper {
     Snapshot findSnapshot(@Param("k") VersionKind kind, @Param("id") long id);
 
     String CHECKED_OUT = """
-            SELECT CASE WHEN c.part_revision_id IS NOT NULL THEN 'PART' ELSE 'BOM' END AS kind,
-                   p.part_number AS number, COALESCE(pr.rev, br.rev) AS rev
+            SELECT CASE WHEN c.part_revision_id IS NOT NULL THEN 'PART' WHEN c.bom_revision_id IS NOT NULL THEN 'BOM'
+                        ELSE 'DOCUMENT' END AS kind,
+                   COALESCE(p.part_number, d.document_number) AS number, COALESCE(pr.rev, br.rev, dr.rev) AS rev
             FROM checkout c
             LEFT JOIN part_revision pr ON pr.id = c.part_revision_id
             LEFT JOIN bom_revision br ON br.id = c.bom_revision_id
             LEFT JOIN bom b ON b.id = br.bom_id
-            JOIN part p ON p.id = COALESCE(pr.part_id, b.part_id)
+            LEFT JOIN part p ON p.id = COALESCE(pr.part_id, b.part_id)
+            LEFT JOIN document_revision dr ON dr.id = c.document_revision_id
+            LEFT JOIN document d ON d.id = dr.document_id
             WHERE c.checked_out_by = #{userId}
             """;
 
-    @Select(CHECKED_OUT + "ORDER BY p.part_number, kind")
+    @Select(CHECKED_OUT + "ORDER BY number, kind")
     List<CheckedOut> findByUser(@Param("userId") long userId);
 
     /** 使用者出庫中，且屬於這個產品或專案對應產品的專用資料。 */
     @Select(CHECKED_OUT + """
-            AND EXISTS (SELECT 1 FROM part_product x WHERE x.part_id = p.id AND (
+            AND EXISTS (SELECT 1 FROM part_product x WHERE (x.part_id = p.id OR (
+                    x.part_id IN (SELECT part_id FROM part_document WHERE document_id = d.id)
+                    AND NOT EXISTS (SELECT 1 FROM part_document l JOIN part s ON s.id = l.part_id
+                                    WHERE l.document_id = d.id AND s.scope = 'COMMON'))) AND (
                 x.product_id = #{productId,jdbcType=BIGINT} OR x.product_id IN (
                     SELECT product_id FROM project_product WHERE project_id = #{projectId,jdbcType=BIGINT})))
-            ORDER BY p.part_number, kind
+            ORDER BY number, kind
             """)
     List<CheckedOut> findByMember(@Param("userId") long userId, @Param("productId") Long productId,
             @Param("projectId") Long projectId);

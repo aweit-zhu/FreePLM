@@ -6,6 +6,7 @@ export const SEARCH_KINDS: Record<SearchKind, { label: string; path: string; col
   PROJECT: { label: '專案', path: '/projects', color: 'brown' },
   PART: { label: '零件', path: '/parts', color: 'primary' },
   BOM: { label: 'BOM', path: '/boms', color: 'teal-8' },
+  DOCUMENT: { label: '文件', path: '/documents', color: 'orange-10' },
 }
 
 export interface SearchState {

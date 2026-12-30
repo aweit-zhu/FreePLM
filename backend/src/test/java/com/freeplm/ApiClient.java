@@ -8,7 +8,9 @@ import java.util.Map;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -43,6 +45,14 @@ public class ApiClient {
         return send(HttpMethod.PUT, uri, body);
     }
 
+    public Response upload(String uri, String fileName, byte[] content) {
+        if (!cookies.containsKey("XSRF-TOKEN")) {
+            get("/api/auth/me");
+        }
+        return perform(MockMvcRequestBuilders.multipart(URI.create(uri))
+                .file(new MockMultipartFile("file", fileName, "application/octet-stream", content)), HttpMethod.POST, uri, null, true);
+    }
+
     public Response login(String username, String password) {
         return post("/api/auth/login", Map.of("username", username, "password", password));
     }
@@ -55,8 +65,12 @@ public class ApiClient {
     }
 
     public Response exchange(HttpMethod method, String uri, Object body, boolean csrfHeader) {
+        return perform(MockMvcRequestBuilders.request(method, URI.create(uri)), method, uri, body, csrfHeader);
+    }
+
+    private Response perform(AbstractMockHttpServletRequestBuilder<?> request, HttpMethod method, String uri, Object body,
+            boolean csrfHeader) {
         try {
-            var request = MockMvcRequestBuilders.request(method, URI.create(uri));
             if (!cookies.isEmpty()) {
                 request.cookie(cookies.values().toArray(Cookie[]::new));
             }

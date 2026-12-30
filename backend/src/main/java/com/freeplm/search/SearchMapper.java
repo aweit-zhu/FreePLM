@@ -56,7 +56,7 @@ interface SearchMapper {
                 WHEN <foreach collection="c.words" item="w" separator=" AND ">
                   (strpos(s.code_normalized, #{w.text}) > 0 OR strpos(s.title_normalized, #{w.text}) > 0)</foreach> THEN 2
                 ELSE 3 END,
-                s.code, array_position(ARRAY['PRODUCT', 'PROJECT', 'PART', 'BOM'], s.object_type::text), s.object_id,
+                s.code, array_position(ARRAY['PRODUCT', 'PROJECT', 'PART', 'BOM', 'DOCUMENT'], s.object_type::text), s.object_id,
                 s.rev_seq DESC
             LIMIT #{size} OFFSET #{offset}
             </script>""")

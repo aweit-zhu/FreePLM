@@ -28,6 +28,10 @@ services:
       FREEPLM_JWT_SECRET: ${FREEPLM_JWT_SECRET:?請設定 .env}
       FREEPLM_ADMIN_PASSWORD: ${FREEPLM_ADMIN_PASSWORD:?請設定 .env}
       FREEPLM_COOKIE_SECURE: ${FREEPLM_COOKIE_SECURE:-true}
+      # 核准存放檔案的資料夾，以逗號分隔。增加硬碟時同時在 volumes 掛載
+      FREEPLM_STORAGE_PATHS: ${FREEPLM_STORAGE_PATHS:-/data/files}
+    volumes:
+      - file-data:/data/files
     depends_on:
       db:
         condition: service_healthy
@@ -41,4 +45,5 @@ services:
         condition: service_healthy
 
 volumes:
+  file-data:
   db-data:

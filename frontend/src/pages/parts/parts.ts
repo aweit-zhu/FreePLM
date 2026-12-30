@@ -53,6 +53,9 @@ export const categoryOptions = (categories: Category[]) =>
 export const selectedLabel = (options: { value: number; label: string }[], value: number | null) =>
   options.find((o) => o.value === value)?.label.trim() ?? ''
 
+export const searchParts = async (keyword: string): Promise<Option[]> =>
+  (await api.get<Page<PartRow>>('/parts', { keyword })).items.map((p) => ({ value: p.id, label: `${p.partNumber} ${p.name}` }))
+
 /** 指定產品的專用零件，供選擇成品料號。 */
 export const searchDedicated = (productId: number) => async (keyword: string): Promise<Option[]> =>
   (await api.get<Page<PartRow>>('/parts', { keyword, productId })).items.map((p) => ({

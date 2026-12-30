@@ -13,9 +13,11 @@ public enum AuditSubject {
     PART(true, "partNumber", "name", "specification", "category", "uom", "source", "scope", "products", "attributes",
             "similarPart", "grantedTo", "version", "checkedOutBy"),
     BOM(true, "partNumber", "description", "baseQuantity", "attributes", "lines", "version", "checkedOutBy"),
+    DOCUMENT(true, "documentNumber", "name", "type", "attributes", "files", "parts", "version", "checkedOutBy", "fileName"),
     PART_CATEGORY(false, "code", "name", "parent", "active"),
     UOM(false, "code", "name", "decimalPlaces", "active"),
-    CUSTOM_ATTRIBUTE(false, "target", "name", "dataType", "options", "required", "categories", "active", "order");
+    CUSTOM_ATTRIBUTE(false, "target", "name", "dataType", "options", "required", "categories", "active", "order"),
+    STORAGE_LOCATION(false, "name", "path", "current", "status", "warnPercent");
 
     private final boolean historyVisibleToAll;
     private final Set<String> fields;

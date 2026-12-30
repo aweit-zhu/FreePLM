@@ -208,6 +208,51 @@ class StructureTest extends BomFixture {
         assertThat(admin.get("/api/parts/" + capacitor + "/compare?left=" + a + "&right=" + a).status()).isEqualTo(404);
     }
 
+    @Test
+    void comparesDocumentsEffectiveForEachPartRevision() {
+        String name = name();
+        long part = createPart(name);
+        long a = revisionId(part);
+        String empty = "/api/parts/" + part + "/compare?left=" + a + "&right=" + a;
+        assertThat(admin.get(empty).body().path("documents").path("items")).isEmpty();
+        release(part, JAN);
+        addRevision(part, "B", 2, name);
+        String drawing = document(part, "A", JAN);
+        documentRevision(drawing, "B", 2, MAR);
+        document(part, "A", LocalDate.of(2026, 2, 1));
+
+        // 零件 B 版 2 月生效：圖面仍為 A 版，另一份文件為新增
+        release(part, LocalDate.of(2026, 2, 1));
+        String uri = "/api/parts/" + part + "/compare?left=" + a + "&right=" + revisionId(part);
+        JsonNode items = admin.get(uri).body().path("documents").path("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.path(0).path("label").asString()).startsWith(drawing);
+        assertThat(items.path(0).path("change").asString()).isEqualTo("SAME");
+        assertThat(items.path(1).path("change").asString()).isEqualTo("ADDED");
+
+        // 零件 C 版尚未發行，採用最後入庫的內容
+        addRevision(part, "C", 3, name);
+        jdbc.sql("INSERT INTO document_revision (document_id, rev, rev_seq, name) SELECT id, 'C', 3, '圖' FROM document "
+                + "WHERE document_number = ?").params(drawing).update();
+        JsonNode draft = admin.get("/api/parts/" + part + "/compare?left=" + a + "&right=" + revisionId(part)).body()
+                .path("documents").path("items").path(0);
+        assertThat(BomTest.changed(draft.path("fields"))).containsExactly("版次 A → C.1（未發行）");
+    }
+
+    private String document(long part, String rev, LocalDate from) {
+        String number = unique("DWG-");
+        jdbc.sql("INSERT INTO document (document_number, type) VALUES (?, 'DRAWING')").params(number).update();
+        jdbc.sql("INSERT INTO part_document (part_id, document_id) SELECT ?, id FROM document WHERE document_number = ?")
+                .params(part, number).update();
+        documentRevision(number, rev, 1, from);
+        return number;
+    }
+
+    private void documentRevision(String number, String rev, int seq, LocalDate from) {
+        jdbc.sql("INSERT INTO document_revision (document_id, rev, rev_seq, name, status, effective_from) "
+                + "SELECT id, ?, ?, '圖', 'RELEASED', ? FROM document WHERE document_number = ?").params(rev, seq, from, number).update();
+    }
+
     // ---- 產品與專案的零件 ----
 
     @Test

@@ -96,6 +96,7 @@ public class VersionService {
     @Transactional
     public int save(VersionKind kind, long revisionId, int version, CurrentUser me, UnaryOperator<JsonNode> edit) {
         Head head = require(kind, revisionId, true);
+        requireDraft(kind, head);
         Checkout c = requireMine(kind, head, me);
         policy.requireEdit(me, data.get(kind).permission(), head.productIds());
         OptimisticLock.check(c.version() == version ? 1 : 0);
@@ -251,8 +252,8 @@ public class VersionService {
     private static String notDraft(VersionKind kind, Head head) {
         return switch (head.status()) {
             case "IN_REVIEW" -> head.rev() + " 版正在審核，不能修改";
-            case "RELEASED" -> head.rev() + " 版已發行，不能直接修改。請以 "
-                    + (kind == VersionKind.BOM ? "BOM Apply" : "Item Change") + " 改版；與量產產品有關時，須先提出 ECR";
+            case "RELEASED" -> head.rev() + " 版已發行，不能直接修改。請以 " + kind.changeForm()
+                    + " 改版；與量產產品有關時，須先提出 ECR";
             default -> null;
         };
     }

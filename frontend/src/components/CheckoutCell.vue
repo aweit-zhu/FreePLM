@@ -10,7 +10,8 @@ const props = defineProps<{
   kind: VersionKind
   row: {
     revisionId: number
-    partNumber: string
+    partNumber?: string
+    documentNumber?: string
     state: RevisionState
     checkedOutBy: number | null
     checkedOutByName: string | null
@@ -41,13 +42,13 @@ async function checkout() {
   <template v-else>
     <span class="text-grey-8">在庫</span>
     <q-btn
-      v-if="row.state === 'DRAFT' && auth.can('part.edit')"
+      v-if="row.state === 'DRAFT' && auth.can(kind === 'DOCUMENT' ? 'document.edit' : 'part.edit')"
       class="q-ml-sm"
       dense
       flat
       color="primary"
       label="出庫"
-      :aria-label="`出庫 ${row.partNumber}`"
+      :aria-label="`出庫 ${row.partNumber ?? row.documentNumber}`"
       :loading="busy"
       @click="checkout"
     />

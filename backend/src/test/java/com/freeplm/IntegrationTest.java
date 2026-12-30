@@ -3,6 +3,8 @@ package com.freeplm;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.freeplm.access.TestUsers;
+import java.nio.file.Path;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +27,12 @@ import tools.jackson.databind.json.JsonMapper;
 public abstract class IntegrationTest {
 
     private static final AtomicInteger COUNTER = new AtomicInteger();
+
+    /** 核准的儲存路徑。NOT_MOUNTED 的資料夾不存在，用於測試尚未掛載的硬碟。 */
+    protected static final Path STORAGE = Path.of("target", "test-storage", UUID.randomUUID().toString()).toAbsolutePath();
+    protected static final Path STORAGE_A = STORAGE.resolve("a");
+    protected static final Path STORAGE_B = STORAGE.resolve("b");
+    protected static final Path NOT_MOUNTED = STORAGE.resolve("c");
 
     @SuppressWarnings("resource")
     protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine")
@@ -53,6 +61,7 @@ public abstract class IntegrationTest {
                 + POSTGRES.getMappedPort(5432) + "/freeplm");
         registry.add("FREEPLM_DB_OWNER_PASSWORD", () -> "owner-test");
         registry.add("FREEPLM_DB_APP_PASSWORD", () -> "app-test");
+        registry.add("FREEPLM_STORAGE_PATHS", () -> STORAGE_A + "," + STORAGE_B + "," + NOT_MOUNTED);
         registry.add("FREEPLM_JWT_SECRET", () -> "test-secret-0123456789-0123456789-abcdef");
         registry.add("FREEPLM_ADMIN_PASSWORD", () -> "initial-admin");
     }

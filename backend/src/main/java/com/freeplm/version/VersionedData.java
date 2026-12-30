@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 /** 由零件、BOM 等模組實作，提供版本控管所需的讀寫。內容以 JSON 表示，格式由各模組決定。 */
 public interface VersionedData {
 
-    /** 一個版次。number 為料號；productIds 為適用產品，空集合代表共用。 */
+    /** 一個版次。number 為料號或文件編號；productIds 為適用產品，空集合代表共用。 */
     record Head(long revisionId, long subjectId, String number, String rev, int iterationNo, String status,
             Set<Long> productIds) {
 

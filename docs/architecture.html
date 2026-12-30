@@ -716,7 +716,7 @@ const db=[
 ['user_role','使用者角色','user_id|bigint|FK → app_user\nrole_id|bigint|FK → role，兩者組合唯一'],
 ['role','系統角色','code|varchar(30)|代碼，唯一\nname|varchar(50)|角色名稱\nis_builtin|boolean|內建角色不可刪除\nactive|boolean|是否啟用'],
 ['role_permission','角色權限','role_id|bigint|FK → role\npermission_code|varchar(50)|權限代碼，例如 part.edit；兩者組合唯一'],
-['notification','通知','recipient_id|bigint|FK → app_user\ntype|varchar(30)|通知類型\nsubject_type / subject_id|varchar / bigint|連結的單據\nmessage|text|內容\ndedup_key|varchar(100)|唯一，避免逾期重複提醒\nread_at|timestamptz|已讀時間'],
+['notification','通知','recipient_id|bigint|FK → app_user\ntype|varchar(30)|通知類型\nsubject_type / subject_id|varchar / bigint|連結的單據或儲存位置\nmessage|text|內容\ndedup_key|varchar(100)|唯一，避免逾期重複提醒\nread_at|timestamptz|已讀時間'],
 ['audit_log','稽核紀錄，只能新增','occurred_at|timestamptz|時間\nactor_id|bigint|FK → app_user，登入失敗可為空\naction|varchar(40)|動作\nsubject_type / subject_id|varchar / bigint|對象\nsubject_label|varchar(200)|對象當時的編號或名稱\nreason|varchar(500)|原因，例如強制取消出庫\nbefore_data / after_data|jsonb|變更前後，排除機密'],
 ['number_sequence','流水號','sequence_key|varchar(40)|主鍵，例如 IC-202612、PART-RES\nnext_value|bigint|下一個號碼'],
 ['import_batch','匯入批次','type|varchar(10)|零件或 BOM\ntarget_revision_id|bigint|FK → bom_revision，限 BOM\nstored_file_id|bigint|FK → stored_file\nstatus|varchar(12)|預檢通過、有錯誤、已匯入\nerrors|jsonb|錯誤的列號、欄位與原因']]]];

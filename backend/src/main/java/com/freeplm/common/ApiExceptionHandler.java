@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
@@ -53,6 +54,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         var errors = e.getBindingResult().getFieldErrors().stream()
                 .map(f -> new ApiException.FieldError(f.getField(), "invalid", f.getDefaultMessage())).toList();
         return handleExceptionInternal(e, Problems.of(status, "validation_failed", "資料內容不正確", errors), headers, status, request);
+    }
+
+    /** 超過上傳上限的請求在進入 controller 之前就會被拒絕。 */
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return handleExceptionInternal(e, Problems.of(status, "file_too_large", "檔案過大，單檔上限為 50 MB", List.of()),
+                headers, status, request);
     }
 
     /** 其他由 Spring MVC 產生的錯誤（格式錯誤、方法不支援等）也補上相同欄位。 */

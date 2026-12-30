@@ -31,9 +31,10 @@ function csrfToken(): string | undefined {
   return cookie && decodeURIComponent(cookie.slice('XSRF-TOKEN='.length))
 }
 
-async function send(method: string, url: string, body?: unknown): Promise<unknown> {
+async function send(method: string, url: string, body?: unknown, blob = false): Promise<unknown> {
+  const form = body instanceof FormData
   const headers: Record<string, string> = { Accept: 'application/json, application/problem+json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const token = csrfToken()
   if (method !== 'GET' && token) headers['X-XSRF-TOKEN'] = token
 
@@ -43,20 +44,21 @@ async function send(method: string, url: string, body?: unknown): Promise<unknow
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'network', '無法連線到伺服器，請檢查網路後再試')
   }
+  if (blob && response.ok) return response.blob()
   const isJson = response.headers.get('Content-Type')?.includes('json')
   const data = isJson ? await response.json() : null
   if (!response.ok) {
-    throw new ApiError(response.status, data?.code ?? 'unknown', data?.detail ?? '系統發生錯誤，請稍後再試', data?.errors)
+    throw new ApiError(response.status, data?.code ?? 'unknown', data?.detail ?? (response.status === 413 ? '檔案過大，無法上傳' : '系統發生錯誤，請稍後再試'), data?.errors)
   }
   return data
 }
 
-async function request<T>(method: string, path: string, options: { body?: unknown; query?: Query; relogin?: boolean } = {}) {
+async function request<T>(method: string, path: string, options: { body?: unknown; query?: Query; relogin?: boolean; blob?: boolean } = {}) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== null && value !== undefined && value !== '') query.set(key, String(value))
@@ -65,7 +67,7 @@ async function request<T>(method: string, path: string, options: { body?: unknow
   let csrfRetried = false
   for (;;) {
     try {
-      return (await send(method, url, options.body)) as T
+      return (await send(method, url, options.body, options.blob)) as T
     } catch (e) {
       if (!(e instanceof ApiError)) throw e
       // 第一次造訪時還沒有 CSRF Cookie，伺服器在拒絕的同時會發給
@@ -84,6 +86,13 @@ async function request<T>(method: string, path: string, options: { body?: unknow
 export const api = {
   get: <T>(path: string, query?: Query) => request<T>('GET', path, { query }),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, { body }),
+  /** 以 multipart/form-data 上傳一個檔案。 */
+  upload: <T>(path: string, file: File, query?: Query) => {
+    const body = new FormData()
+    body.set('file', file)
+    return request<T>('POST', path, { body, query })
+  },
+  blob: (path: string, query?: Query) => request<Blob>('GET', path, { query, blob: true }),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
   delete: <T>(path: string, query?: Query) => request<T>('DELETE', path, { query }),
   /** 登入流程本身使用，401 時不要求重新登入。 */

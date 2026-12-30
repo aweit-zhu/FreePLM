@@ -74,7 +74,7 @@ class VersionController {
         service.restore(kind, revisionId, r.iterationId(), me);
     }
 
-    /** subjectId 為零件或 BOM 的編號，列出所有大版次的小版本。 */
+    /** subjectId 為零件、BOM 或文件的編號，列出所有大版次的小版本。 */
     @GetMapping("/iterations")
     List<Iteration> iterations(@PathVariable VersionKind kind, @RequestParam long subjectId) {
         return service.iterations(kind, subjectId);

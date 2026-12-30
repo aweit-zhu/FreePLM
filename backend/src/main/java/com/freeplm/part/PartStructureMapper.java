@@ -53,6 +53,12 @@ interface PartStructureMapper {
     List<String> findBomsUsing(@Param("partId") long partId);
 
     @Select("""
+            SELECT d.document_number FROM part_document x JOIN document d ON d.id = x.document_id
+            WHERE x.part_id = #{partId} ORDER BY d.id
+            """)
+    List<String> findDocuments(@Param("partId") long partId);
+
+    @Select("""
             SELECT b.id, r.id AS revision_id, bool_or(r.status = 'RELEASED') OVER () AS released
             FROM bom b JOIN bom_revision r ON r.bom_id = b.id WHERE b.part_id = #{partId} ORDER BY r.rev_seq DESC LIMIT 1
             """)

@@ -6,7 +6,7 @@ import ComparisonView from '@/components/ComparisonView.vue'
 import { notifyError } from '@/utils/notify'
 import { revisionLabel } from './parts'
 
-/** 並排比較零件的兩個版次，BOM 採用各版次生效當天有效的版次。 */
+/** 並排比較零件的兩個版次，BOM 與文件採用各版次生效當天有效的版次。 */
 const props = defineProps<{ partId: number; revisions: PartRevision[] }>()
 const options = computed(() => props.revisions.map((r) => ({ value: r.id, label: `${revisionLabel(r)} 版` })))
 const left = ref(props.revisions[1]?.id ?? null)
@@ -50,5 +50,14 @@ async function compare() {
       :all="all"
     />
     <p v-else class="text-grey-8">兩個版次都沒有 BOM。</p>
+    <h4 class="text-subtitle1 q-mt-md q-mb-sm">文件</h4>
+    <comparison-view
+      v-if="result.documents.items.length"
+      :comparison="result.documents"
+      :left="title(result.left)"
+      :right="title(result.right)"
+      :all="all"
+    />
+    <p v-else class="text-grey-8">兩個版次都沒有有效的關聯文件。</p>
   </div>
 </template>

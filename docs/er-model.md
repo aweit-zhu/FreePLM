@@ -2,7 +2,7 @@
 
 <!-- 此檔案由 docs/diagrams/build.mjs 產生，請勿直接修改 -->
 
-共 70 張資料表，依功能分為 11 組，目前已建立 31 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
+共 70 張資料表，依功能分為 11 組，目前已建立 38 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
 
 - 綠色是已建立的資料表，藍色是規劃中的資料表。點選圖片可以放大。
 - 連線由上層資料表連到下層的外鍵欄位；右端分岔表示多筆，直線表示最多一筆。
@@ -89,12 +89,12 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `document` | 文件主檔 | 規劃中 |
-| `document_revision` | 文件版次 | 規劃中 |
-| `document_file` | 文件版次的檔案 | 規劃中 |
-| `storage_location` | 檔案儲存位置 | 規劃中 |
-| `stored_file` | 實體檔案 | 規劃中 |
-| `part_document` | 零件與文件關聯 | 規劃中 |
+| `document` | 文件主檔 | 已建立 |
+| `document_revision` | 文件版次 | 已建立 |
+| `document_file` | 文件版次的檔案 | 已建立 |
+| `storage_location` | 檔案儲存位置 | 已建立 |
+| `stored_file` | 實體檔案 | 已建立 |
+| `part_document` | 零件與文件關聯 | 已建立 |
 
 ## 供應商
 
@@ -183,7 +183,7 @@
 | `user_role` | 使用者角色 | 已建立 |
 | `role` | 系統角色 | 已建立 |
 | `role_permission` | 角色權限 | 已建立 |
-| `notification` | 通知 | 規劃中 |
+| `notification` | 通知 | 已建立 |
 | `audit_log` | 稽核紀錄，只能新增 | 已建立 |
 | `number_sequence` | 流水號 | 已建立 |
 | `import_batch` | 匯入批次 | 規劃中 |

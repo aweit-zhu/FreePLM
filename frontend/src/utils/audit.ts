@@ -15,6 +15,8 @@ export const ACTION_LABELS: Record<string, string> = {
   SCOPE_CHANGED: '變更歸屬',
   DUPLICATE_EXPLAINED: '說明相似零件',
   DUPLICATE_WAIVED: '放行重複料號',
+  FILE_DOWNLOADED: '下載檔案',
+  FILE_PREVIEWED: '預覽檔案',
   LOGIN: '登入成功',
   LOGIN_FAILED: '登入失敗',
   PASSWORD_CHANGED: '變更密碼',
@@ -28,9 +30,11 @@ export const SUBJECT_LABELS: Record<string, string> = {
   PROJECT: '專案',
   PART: '零件',
   BOM: 'BOM',
+  DOCUMENT: '文件',
   PART_CATEGORY: '零件分類',
   UOM: '計量單位',
   CUSTOM_ATTRIBUTE: '自訂屬性',
+  STORAGE_LOCATION: '儲存位置',
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -70,6 +74,15 @@ const FIELD_LABELS: Record<string, string> = {
   required: '送簽時必填',
   categories: '適用分類',
   order: '順序',
+  documentNumber: '文件編號',
+  type: '類型',
+  files: '檔案',
+  parts: '關聯零件',
+  fileName: '檔名',
+  path: '路徑',
+  current: '新檔案的存放處',
+  status: '狀態',
+  warnPercent: '提醒比例（%）',
 }
 
 function text(value: unknown): string {
