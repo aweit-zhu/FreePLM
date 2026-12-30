@@ -11,6 +11,26 @@ export interface Page<T> {
   size: number
 }
 
+export type SearchKind = 'PRODUCT' | 'PROJECT' | 'PART' | 'BOM'
+
+/** revisionId、version 與 state 在沒有版次的資料為 null；latest 為 false 代表舊版次。 */
+export interface SearchHit {
+  type: SearchKind
+  objectId: number
+  revisionId: number | null
+  version: string | null
+  code: string
+  title: string
+  content: string
+  state: RevisionState | 'OBSOLETE' | null
+  latest: boolean
+}
+
+/** limited 代表符合的資料過多，只列出前 total 筆。 */
+export interface SearchResult extends Page<SearchHit> {
+  limited: boolean
+}
+
 export interface Me {
   id: number
   username: string

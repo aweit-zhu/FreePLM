@@ -15,7 +15,8 @@ import BomContentView from './BomContentView.vue'
 import BomEditor from './BomEditor.vue'
 import StructurePanel from './StructurePanel.vue'
 
-const props = defineProps<{ id: number }>()
+/** openRevision 為開啟時顯示的版次，省略時為最新版次。 */
+const props = defineProps<{ id: number; openRevision?: number }>()
 const detail = ref<BomDetail | null>(null)
 const missing = ref(false)
 const tab = ref('lines')
@@ -62,7 +63,7 @@ function restored() {
   void load()
 }
 
-onMounted(() => load())
+onMounted(() => load(props.openRevision))
 </script>
 
 <template>

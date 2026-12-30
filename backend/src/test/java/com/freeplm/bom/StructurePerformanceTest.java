@@ -47,6 +47,18 @@ class StructurePerformanceTest extends BomFixture {
         ok(act(engineer, bom, "checkout", null));
         measure("加入最上層零件時的循環檢查", () -> saveBom(engineer, bom, bomBody(lines(root))));
         measure("BOM 清單", () -> admin.get("/api/boms?size=20"));
+
+        // 搜尋須在 1 秒內回應
+        Duration second = Duration.ofSeconds(1);
+        admin.get("/api/search?q=perf");
+        assertThat(measure("搜尋料號", second, () -> admin.get("/api/search?q=perf09999&type=PART")).body().path("total")
+                .asInt()).isEqualTo(1);
+        assertThat(measure("搜尋符合全部零件的關鍵字", second, () -> admin.get("/api/search?q=perf&page=100")).body()
+                .path("total").asInt()).isGreaterThan(PARTS);
+        assertThat(measure("搜尋一個字", second, () -> admin.get("/api/search?q=a&includeOld=true")).body()
+                .path("limited").asBoolean()).isTrue();
+        measure("搜尋料號、名稱與規格", second, () -> admin.get("/api/search?q=perf%205v%20abc"));
+        measure("搜尋沒有結果", second, () -> admin.get("/api/search?q=zzzzzz"));
     }
 
     private Response expand(long partId, String query) {
@@ -58,12 +70,16 @@ class StructurePerformanceTest extends BomFixture {
     }
 
     private Response measure(String what, Supplier<Response> request) {
+        return measure(what, LIMIT, request);
+    }
+
+    private Response measure(String what, Duration limit, Supplier<Response> request) {
         long start = System.nanoTime();
         Response r = request.get();
         Duration time = Duration.ofNanos(System.nanoTime() - start);
         log.info("效能：{} {} 毫秒", what, time.toMillis());
         ok(r);
-        assertThat(time).as(what).isLessThan(LIMIT);
+        assertThat(time).as(what).isLessThan(limit);
         return r;
     }
 
@@ -74,10 +90,10 @@ class StructurePerformanceTest extends BomFixture {
                 + POSTGRES.getMappedPort(5432) + "/freeplm", POSTGRES.getUsername(), POSTGRES.getPassword()));
         long root = db.sql("SELECT COALESCE(max(id), 0) + 1000 FROM part").query(Long.class).single();
         db.sql("INSERT INTO part (id, part_number, category_id, uom_id, scope) OVERRIDING SYSTEM VALUE "
-                + "SELECT ? + n, 'PERF-' || n, ?, ?, 'COMMON' FROM generate_series(0, ?) n")
+                + "SELECT ? + n, 'PERF-' || lpad(n::text, 5, '0'), ?, ?, 'COMMON' FROM generate_series(0, ?) n")
                 .params(root, categoryId, uomId, PARTS).update();
-        db.sql("INSERT INTO part_revision (part_id, rev, rev_seq, name, source, status, effective_from) "
-                + "SELECT id, 'A', 1, md5(id::text), 'MAKE', 'RELEASED', DATE '2026-01-01' FROM part WHERE id >= ?")
+        db.sql("INSERT INTO part_revision (part_id, rev, rev_seq, name, specification, source, status, effective_from) "
+                + "SELECT id, 'A', 1, md5(id::text), 'DC 5V 電源模組', 'MAKE', 'RELEASED', DATE '2026-01-01' FROM part WHERE id >= ?")
                 .param(root).update();
         db.sql("SELECT setval(pg_get_serial_sequence('part', 'id'), max(id)) FROM part").query(Long.class).single();
         // 每個零件的上層為前一階的零件，依序平均分配；每 20 個再多一個上層
@@ -105,6 +121,8 @@ class StructurePerformanceTest extends BomFixture {
             db.sql("ANALYZE " + table).update();
         }
         db.sql("DROP TABLE perf_link").update();
+        db.sql("SELECT rebuild_search_index()").query(Long.class).single();
+        db.sql("ANALYZE search_index").update();
         return root;
     }
 }

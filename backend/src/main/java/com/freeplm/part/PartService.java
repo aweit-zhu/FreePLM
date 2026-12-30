@@ -32,6 +32,8 @@ import com.freeplm.part.PartMapper.ProductRef;
 import com.freeplm.part.PartMapper.Revision;
 import com.freeplm.part.PartMapper.RevisionState;
 import com.freeplm.part.PartStructureMapper.OwnBom;
+import com.freeplm.search.SearchIndex;
+import com.freeplm.search.SearchKind;
 import com.freeplm.version.VersionKind;
 import com.freeplm.version.VersionService;
 import com.freeplm.version.VersionService.Status;
@@ -91,11 +93,12 @@ class PartService {
     private final NumberSequence numbers;
     private final TransactionLock locks;
     private final AuditService audit;
+    private final SearchIndex search;
 
     PartService(PartMapper mapper, PartStructureMapper structure, PartVersionData data, PartScopeValidator scopes,
             VersionService versions, MasterDataService masterData, DuplicateService duplicates, AttributeService attributes,
             EditScopePolicy policy, NumberSequence numbers, TransactionLock locks,
-            AuditService audit) {
+            AuditService audit, SearchIndex search) {
         this.mapper = mapper;
         this.structure = structure;
         this.data = data;
@@ -108,6 +111,7 @@ class PartService {
         this.numbers = numbers;
         this.locks = locks;
         this.audit = audit;
+        this.search = search;
     }
 
     // ---- 查詢 ----
@@ -212,6 +216,7 @@ class PartService {
             throw ApiException.conflict("in_use", "零件仍被其他資料使用，不能刪除");
         }
         audit.record(me.id(), AuditAction.DELETE, target(part), old, null, null);
+        search.refresh(SearchKind.PART, id);
     }
 
     private void deleteOwnBom(Part part, CurrentUser me) {
@@ -226,6 +231,7 @@ class PartService {
         structure.deleteBomRevisions(bom.id());
         structure.deleteBom(bom.id());
         audit.record(me.id(), AuditAction.DELETE, new AuditService.Target(AuditSubject.BOM, bom.id(), part.partNumber()));
+        search.refresh(SearchKind.BOM, bom.id());
     }
 
     private String partNumber(String requested, Category category) {

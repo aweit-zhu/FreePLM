@@ -44,18 +44,19 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             props: (r) => ({ kind: 'PROJECT', id: Number(r.params.id) }),
             meta: { title: '專案' },
           },
+          { path: 'search', component: () => import('@/pages/search/SearchPage.vue'), meta: { title: '搜尋' } },
           { path: 'parts', component: () => import('@/pages/parts/PartListPage.vue'), meta: { title: '零件' } },
           {
             path: 'parts/:id(\\d+)',
             component: () => import('@/pages/parts/PartPage.vue'),
-            props: (r) => ({ id: Number(r.params.id) }),
+            props: (r) => ({ id: Number(r.params.id), openRevision: Number(r.query.revision) || undefined }),
             meta: { title: '零件' },
           },
           { path: 'boms', component: () => import('@/pages/boms/BomListPage.vue'), meta: { title: 'BOM' } },
           {
             path: 'boms/:id(\\d+)',
             component: () => import('@/pages/boms/BomPage.vue'),
-            props: (r) => ({ id: Number(r.params.id) }),
+            props: (r) => ({ id: Number(r.params.id), openRevision: Number(r.query.revision) || undefined }),
             meta: { title: 'BOM' },
           },
           {

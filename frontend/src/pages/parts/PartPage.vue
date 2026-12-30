@@ -22,7 +22,8 @@ import ScopeDialog from './ScopeDialog.vue'
 import StateBadge from './StateBadge.vue'
 import { SCOPES, SOURCES, isReleased, revisionLabel } from './parts'
 
-const props = defineProps<{ id: number }>()
+/** openRevision 為開啟時顯示的版次，省略時為最新版次。 */
+const props = defineProps<{ id: number; openRevision?: number }>()
 const $q = useQuasar()
 const router = useRouter()
 const detail = ref<PartDetail | null>(null)
@@ -30,7 +31,7 @@ const missing = ref(false)
 const tab = ref('info')
 const changingScope = ref(false)
 const busy = ref(false)
-const revisionId = ref<number | null>(null)
+const revisionId = ref<number | null>(props.openRevision ?? null)
 /** 預設顯示最新版次，可由版次歷程切換。 */
 const revision = computed(() => detail.value?.revisions.find((r) => r.id === revisionId.value) ?? detail.value?.revisions[0])
 

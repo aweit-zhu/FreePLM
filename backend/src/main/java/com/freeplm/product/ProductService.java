@@ -18,6 +18,8 @@ import com.freeplm.product.ProductMapper.Product;
 import com.freeplm.product.ProductMapper.Project;
 import com.freeplm.product.ProductMapper.ProjectProductRow;
 import com.freeplm.product.ProductMapper.Ref;
+import com.freeplm.search.SearchIndex;
+import com.freeplm.search.SearchKind;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -47,12 +49,15 @@ class ProductService {
     private final LifecycleService lifecycle;
     private final TeamService teams;
     private final AuditService audit;
+    private final SearchIndex search;
 
-    ProductService(ProductMapper mapper, LifecycleService lifecycle, TeamService teams, AuditService audit) {
+    ProductService(ProductMapper mapper, LifecycleService lifecycle, TeamService teams, AuditService audit,
+            SearchIndex search) {
         this.mapper = mapper;
         this.lifecycle = lifecycle;
         this.teams = teams;
         this.audit = audit;
+        this.search = search;
     }
 
     // ---- 產品 ----
@@ -86,6 +91,7 @@ class ProductService {
         TeamSubject subject = TeamSubject.product(id);
         lifecycle.enter(subject, phaseId);
         teams.assignFirstManager(subject, managerId, me.id());
+        search.refresh(SearchKind.PRODUCT, id);
         return getProduct(id, me);
     }
 
@@ -98,6 +104,7 @@ class ProductService {
         OptimisticLock.check(mapper.updateProduct(id, name.strip(), Texts.orEmpty(description), version, me.id()));
         Product after = requireProduct(id);
         audit.recordUpdate(me.id(), target(after), snapshot(before), snapshot(after));
+        search.refresh(SearchKind.PRODUCT, id);
         return getProduct(id, me);
     }
 
@@ -114,6 +121,7 @@ class ProductService {
             throw ApiException.conflict("in_use", "這個產品已被專案、零件或其他資料使用，不能刪除");
         }
         audit.record(me.id(), AuditAction.DELETE, target(product), snapshot(product), null, null);
+        search.refresh(SearchKind.PRODUCT, id);
     }
 
     // ---- 專案 ----
@@ -155,6 +163,7 @@ class ProductService {
         TeamSubject subject = TeamSubject.project(id);
         lifecycle.enter(subject, phaseId);
         teams.assignFirstManager(subject, managerId, me.id());
+        search.refresh(SearchKind.PROJECT, id);
         return getProject(id, me);
     }
 
@@ -171,6 +180,7 @@ class ProductService {
         saveProducts(id, productIds);
         Project after = requireProject(id);
         audit.recordUpdate(me.id(), target(after), snapshot(before, productsBefore), snapshot(after, productsOf(id)));
+        search.refresh(SearchKind.PROJECT, id);
         return getProject(id, me);
     }
 

@@ -8,6 +8,8 @@ import com.freeplm.common.ApiException;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.common.Texts;
 import com.freeplm.lifecycle.EditScopePolicy;
+import com.freeplm.search.SearchIndex;
+import com.freeplm.search.SearchKind;
 import com.freeplm.version.VersionMapper.Checkout;
 import com.freeplm.version.VersionMapper.Iteration;
 import com.freeplm.version.VersionMapper.Snapshot;
@@ -46,12 +48,15 @@ public class VersionService {
     private final Map<VersionKind, VersionedData> data;
     private final EditScopePolicy policy;
     private final AuditService audit;
+    private final SearchIndex search;
 
-    VersionService(VersionMapper mapper, List<VersionedData> data, EditScopePolicy policy, AuditService audit) {
+    VersionService(VersionMapper mapper, List<VersionedData> data, EditScopePolicy policy, AuditService audit,
+            SearchIndex search) {
         this.mapper = mapper;
         this.data = data.stream().collect(Collectors.toMap(VersionedData::kind, Function.identity()));
         this.policy = policy;
         this.audit = audit;
+        this.search = search;
     }
 
     // ---- 出庫 ----
@@ -122,6 +127,7 @@ public class VersionService {
         Map<String, Object> values = d.auditValues(after);
         values.put("version", after.label());
         audit.recordChange(me.id(), AuditAction.CHECKED_IN, d.auditTarget(after), before, values, Texts.orNull(text));
+        search.refresh(SearchKind.valueOf(kind.name()), head.subjectId());
         return new CheckinResult(after.label(), true);
     }
 
@@ -162,6 +168,7 @@ public class VersionService {
     public void recordFirst(VersionKind kind, long revisionId, String note, long actorId) {
         Head head = require(kind, revisionId, false);
         mapper.insertIteration(kind, revisionId, head.iterationNo(), data.get(kind).read(revisionId), note, actorId);
+        search.refresh(SearchKind.valueOf(kind.name()), head.subjectId());
     }
 
     @Transactional(readOnly = true)

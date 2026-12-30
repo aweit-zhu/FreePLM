@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import SearchBox from '@/components/SearchBox.vue'
 import { NAV, visibleNav } from '@/router/nav'
 import { useAuthStore } from '@/stores/auth'
 import { notifyError } from '@/utils/notify'
@@ -26,8 +27,16 @@ async function logout() {
     <q-header elevated>
       <q-toolbar>
         <q-btn class="lt-md" flat dense round icon="menu" aria-label="開啟選單" @click="drawer = !drawer" />
-        <q-toolbar-title>FreePLM</q-toolbar-title>
-        <q-btn flat no-caps icon="account_circle" :label="auth.me?.displayName">
+        <q-toolbar-title shrink class="gt-xs">FreePLM</q-toolbar-title>
+        <search-box class="q-mx-sm" />
+        <q-space />
+        <q-btn
+          flat
+          no-caps
+          icon="account_circle"
+          :label="$q.screen.gt.xs ? auth.me?.displayName : undefined"
+          :aria-label="`${auth.me?.displayName} 的帳號選單`"
+        >
           <q-menu>
             <q-list style="min-width: 180px">
               <q-item v-close-popup clickable to="/password"><q-item-section>變更密碼</q-item-section></q-item>
@@ -65,7 +74,7 @@ async function logout() {
 
     <q-page-container>
       <q-page padding>
-        <div class="page"><router-view :key="route.path" /></div>
+        <div class="page"><router-view :key="`${route.path}#${route.query.revision ?? ''}`" /></div>
       </q-page>
     </q-page-container>
   </q-layout>
