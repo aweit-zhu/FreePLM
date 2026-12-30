@@ -61,7 +61,7 @@ class DuplicateCheckProgram implements WorkflowProgram {
             String number = item.path("number").asString();
             for (MatchView m : parts.duplicates(item.path("id").asLong()).matches()) {
                 boolean exact = m.part().kind() == MatchKind.EXACT;
-                String pair = number + " 與 " + m.part().partNumber() + (exact ? " 完全相同" : " 相似");
+                String pair = number + " " + m.part().describe();
                 if (!DuplicateService.isExplained(m)) {
                     problems.add(pair + (exact ? "，尚未放行" : "，尚未填寫理由"));
                 } else {

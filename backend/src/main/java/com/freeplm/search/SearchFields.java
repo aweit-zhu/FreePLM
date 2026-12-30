@@ -29,6 +29,9 @@ class SearchFields {
     private static final List<Choice> SOURCES = List.of(new Choice("MAKE", "自製"), new Choice("BUY", "外購"));
     private static final List<Choice> SCOPES = List.of(new Choice("COMMON", "共用"), new Choice("DEDICATED", "產品專用"));
 
+    private static final List<Choice> MPN_STATUSES = List.of(new Choice("EVALUATING", "評估中"), new Choice("APPROVED", "已核准"),
+            new Choice("DISABLED", "已停用"));
+
     private static final String PART_PRODUCTS = "SELECT product_id AS v FROM part_product WHERE part_id = ";
 
     private final AdvancedMapper mapper;
@@ -59,6 +62,11 @@ class SearchFields {
                     JOIN form_state s ON s.type_version_id = f.type_version_id AND s.state_code = f.state_code
                     LEFT JOIN release_form r ON r.form_id = f.id LEFT JOIN ecr e ON e.form_id = f.id
                     LEFT JOIN phase_review w ON w.form_id = f.id
+                    """;
+            case SUPPLIER -> """
+                    SELECT id, NULL::bigint AS revision_id, 1 AS rev_seq, NULL::text AS version, code, name, NULL::text AS state,
+                           true AS latest, contact, is_manufacturer, is_supplier, active, created_at, updated_at
+                    FROM company
                     """;
             case PRODUCT -> subject("product", ", p.description");
             case PROJECT -> subject("project", ", p.run_state, p.start_date, p.end_date");
@@ -109,6 +117,11 @@ class SearchFields {
                 fields.add(SearchField.choice("source", "來源", SOURCES, "q.source"));
                 fields.add(SearchField.choice("scope", "歸屬", SCOPES, "q.scope"));
                 fields.add(SearchField.references("product", "適用產品", Reference.PRODUCT, PART_PRODUCTS + "q.id"));
+                fields.add(SearchField.references("manufacturer", "製造商", Reference.COMPANY,
+                        "SELECT DISTINCT manufacturer_id AS v FROM manufacturer_part WHERE part_id = q.id"));
+                fields.add(SearchField.texts("mpn", "製造商料號", "SELECT mpn AS v FROM manufacturer_part WHERE part_id = q.id"));
+                fields.add(SearchField.choices("mpnStatus", "製造商料號狀態", MPN_STATUSES,
+                        "SELECT DISTINCT status AS v FROM manufacturer_part WHERE part_id = q.id"));
                 addVersionFields(fields);
                 addAttributes(fields, "PART");
             }
@@ -136,6 +149,14 @@ class SearchFields {
                 fields.add(SearchField.text("description", "說明", "q.description"));
                 addSubjectFields(fields, type, "product_id");
             }
+            case SUPPLIER -> {
+                fields.add(yesNo("manufacturer", "製造商", "q.is_manufacturer"));
+                fields.add(yesNo("supplier", "供應商", "q.is_supplier"));
+                fields.add(yesNo("active", "啟用", "q.active"));
+                fields.add(SearchField.text("contact", "聯絡資訊", "q.contact"));
+                fields.add(SearchField.time("createdAt", "建立日期", "q.created_at"));
+                fields.add(SearchField.time("updatedAt", "最後修改日期", "q.updated_at"));
+            }
             case PROJECT -> {
                 fields.add(SearchField.choice("runState", "執行狀態", RUN_STATES, "q.run_state"));
                 fields.add(SearchField.date("startDate", "開始日期", "q.start_date"));
@@ -146,6 +167,10 @@ class SearchFields {
             }
         }
         return fields;
+    }
+
+    private static SearchField yesNo(String key, String label, String value) {
+        return SearchField.choice(key, label, List.of(new Choice("true", "是"), new Choice("false", "否")), value + "::text");
     }
 
     private void addSubjectFields(List<SearchField> fields, SearchKind type, String teamColumn) {

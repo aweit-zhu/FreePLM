@@ -16,7 +16,15 @@ interface DuplicateMapper {
         EXACT, SIMILAR
     }
 
-    record Match(long id, String partNumber, String name, String specification, String categoryName, MatchKind kind) {
+    /** sharedMpn 為雙方共有的製造商與其料號，沒有時為 null。 */
+    record Match(long id, String partNumber, String name, String specification, String categoryName, MatchKind kind,
+            String sharedMpn) {
+
+        /** 供訊息使用，例如「與 R-0001 完全相同」。 */
+        String describe() {
+            return "與 " + partNumber + (sharedMpn != null ? " 有相同的製造商料號 " + sharedMpn
+                    : kind == MatchKind.EXACT ? " 完全相同" : " 相似");
+        }
     }
 
     /** otherId 為同一組的另一個零件，理由可能記錄在任一方。放行者只有 EXACT 才有。 */
@@ -33,19 +41,24 @@ interface DuplicateMapper {
 
     /**
      * 未停用零件中相同或相似者。比對草稿、審核中、待生效與現行版次，不比對已被取代的版次。
-     * 規格空白時只比對名稱。
+     * 規格空白時只比對名稱。製造商與製造商料號相同也視為完全相同。
      */
     @Select("""
             SELECT m.id, m.part_number, m.name, m.specification, m.category_name,
-                   CASE WHEN m.exact THEN 'EXACT' ELSE 'SIMILAR' END AS kind
+                   CASE WHEN m.exact THEN 'EXACT' ELSE 'SIMILAR' END AS kind, m.shared_mpn
             FROM (
-                SELECT DISTINCT ON (p.id) p.id, p.part_number, r.name, r.specification, c.name AS category_name, s.exact, s.score
+                SELECT DISTINCT ON (p.id) p.id, p.part_number, r.name, r.specification, c.name AS category_name, s.exact, s.score,
+                       o.shared_mpn
                 FROM (SELECT normalize_text(#{name}) AS name, normalize_text(#{specification}) AS specification) t
                 CROSS JOIN part p
                 JOIN part_category c ON c.id = p.category_id
                 JOIN part_revision r ON r.part_id = p.id
+                LEFT JOIN LATERAL (SELECT y.name || ' ' || b.mpn AS shared_mpn
+                    FROM manufacturer_part a JOIN manufacturer_part b ON b.manufacturer_id = a.manufacturer_id
+                    AND b.mpn_normalized = a.mpn_normalized JOIN company y ON y.id = a.manufacturer_id
+                    WHERE a.part_id = #{partId,jdbcType=BIGINT} AND b.part_id = p.id ORDER BY b.id LIMIT 1) o ON true
                 CROSS JOIN LATERAL (SELECT
-                    p.category_id = #{categoryId} AND r.name_normalized = t.name
+                    o.shared_mpn IS NOT NULL OR p.category_id = #{categoryId} AND r.name_normalized = t.name
                         AND r.specification_normalized = t.specification AS exact,
                     greatest(similarity(r.name_normalized, t.name),
                              CASE WHEN t.specification = '' THEN 0

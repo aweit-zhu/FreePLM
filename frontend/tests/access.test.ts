@@ -25,7 +25,7 @@ describe('選單', () => {
   })
   it('工程資料開放給所有登入者檢視', () => {
     const group = visibleNav(NAV, () => false).find((n) => n.label === '工程資料')
-    expect(group?.children?.map((c) => c.label)).toEqual(['產品', '專案', '零件', 'BOM', '文件'])
+    expect(group?.children?.map((c) => c.label)).toEqual(['產品', '專案', '零件', 'BOM', '文件', '廠商'])
   })
   it('單據開放給所有登入者檢視', () => {
     const group = visibleNav(NAV, () => false).find((n) => n.label === '變更單據')

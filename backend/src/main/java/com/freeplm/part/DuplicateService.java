@@ -11,10 +11,14 @@ import com.freeplm.part.DuplicateMapper.PersonRow;
 import com.freeplm.part.DuplicateMapper.Waiver;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 一料多號檢查。完全相同時阻擋，除非已放行；相似時列出，並須在送簽前填寫理由。
@@ -22,7 +26,7 @@ import org.springframework.stereotype.Service;
  * <p>完全相同的零件無法先建立再放行，因此放行者在既有零件上指定可以建立的人與原因，該使用者儲存時才成為一組。
  */
 @Service
-class DuplicateService {
+public class DuplicateService {
 
     /** 比對用的內容。partId 為自己的編號，新零件為 null。 */
     record Content(Long partId, long categoryId, String name, String specification) {
@@ -71,12 +75,28 @@ class DuplicateService {
             }
         }
         if (!blocked.isEmpty()) {
-            String numbers = String.join("、", blocked.stream().map(Match::partNumber).toList());
-            throw new ApiException(HttpStatus.CONFLICT, "duplicate_part",
-                    "已有完全相同的零件 " + numbers + "，不能重複建立。確實需要兩個料號時，請文管放行",
+            throw new ApiException(HttpStatus.CONFLICT, "duplicate_part", message(blocked),
                     blocked.stream().map(m -> new FieldError("name", "duplicate_part", m.partNumber())).toList());
         }
         return toUse;
+    }
+
+    private static String message(List<Match> blocked) {
+        String numbers = blocked.stream().map(Match::partNumber).collect(Collectors.joining("、"));
+        String mpns = blocked.stream().map(Match::sharedMpn).filter(Objects::nonNull).distinct().collect(Collectors.joining("、"));
+        return (mpns.isEmpty() ? "已有完全相同的零件 " + numbers + "，不能重複建立"
+                : "製造商料號 " + mpns + " 已屬於零件 " + numbers + "，不能重複使用") + "。確實需要兩個料號時，請文管到該零件放行";
+    }
+
+    /**
+     * 製造商料號已屬於其他未停用零件且未放行時拒絕。於寫入製造商料號之後呼叫，呼叫前須取得 PART_IDENTITY 鎖。
+     *
+     * @param creatorId 零件的建立者，不能使用自己核准的放行
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireMpnAllowed(long partId, Long creatorId, long actorId) {
+        // 沒有這個分類，因此只會比對製造商料號
+        useWaivers(requireAllowed(new Content(partId, -1, "", ""), creatorId, actorId), partId);
     }
 
     void useWaivers(List<Long> waiverIds, long partId) {
@@ -96,7 +116,7 @@ class DuplicateService {
         return view(content).matches().stream().filter(m -> !isExplained(m)).map(m -> {
             boolean exact = m.part().kind() == MatchKind.EXACT;
             return new FieldError(null, exact ? "duplicate_part" : "similar_reason_required",
-                    exact ? "與 " + m.part().partNumber() + " 完全相同且未放行" : "與 " + m.part().partNumber() + " 相似，須填寫理由");
+                    m.part().describe() + (exact ? "，尚未放行" : "，須填寫理由"));
         }).toList();
     }
 

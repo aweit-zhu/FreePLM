@@ -11,7 +11,7 @@ export interface Page<T> {
   size: number
 }
 
-export type SearchKind = 'PRODUCT' | 'PROJECT' | 'PART' | 'BOM' | 'DOCUMENT' | 'FORM'
+export type SearchKind = 'PRODUCT' | 'PROJECT' | 'PART' | 'BOM' | 'DOCUMENT' | 'FORM' | 'SUPPLIER'
 
 /** revisionId、version 與 state 在沒有版次的資料為 null；latest 為 false 代表舊版次。 */
 export interface SearchHit {
@@ -26,15 +26,16 @@ export interface SearchHit {
   latest: boolean
 }
 
-/** limited 代表符合的資料過多，只列出前 total 筆。 */
+/** limited 代表符合的資料過多，只列出前 total 筆。mpns 為結果中的零件符合關鍵字的製造商料號。 */
 export interface SearchResult extends Page<SearchHit> {
   limited: boolean
+  mpns: { partId: number; manufacturer: string; mpn: string; status: MpnStatus }[]
 }
 
 export type SearchOperator =
   | 'CONTAINS' | 'NOT_CONTAINS' | 'EQ' | 'NE' | 'GT' | 'GE' | 'LT' | 'LE' | 'OLDER' | 'WITHIN' | 'EMPTY' | 'NOT_EMPTY'
 export type SearchFieldType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHOICE' | 'REFERENCE'
-export type SearchReference = 'PERSON' | 'PART' | 'BOM' | 'DOCUMENT' | 'PRODUCT' | 'PROJECT' | 'FORM' | 'CATEGORY'
+export type SearchReference = 'PERSON' | 'PART' | 'BOM' | 'DOCUMENT' | 'PRODUCT' | 'PROJECT' | 'FORM' | 'COMPANY' | 'CATEGORY'
 
 /** 進階搜尋可以使用的欄位；key 以 a: 開頭的是自訂屬性。 */
 export interface SearchField {
@@ -410,6 +411,8 @@ export interface PartMatch {
   specification: string
   categoryName: string
   kind: 'EXACT' | 'SIMILAR'
+  /** 雙方共有的製造商與其料號。 */
+  sharedMpn: string | null
 }
 
 export interface PartDuplicates {
@@ -418,6 +421,69 @@ export interface PartDuplicates {
     waivers: { kind: 'EXACT' | 'SIMILAR'; reason: string; createdByName: string; createdAt: string }[]
   }[]
   pending: { id: number; approvedByName: string; grantedToName: string; reason: string; createdAt: string }[]
+}
+
+export interface Company {
+  id: number
+  code: string
+  name: string
+  manufacturer: boolean
+  supplier: boolean
+  contact: string
+  active: boolean
+  version: number
+}
+
+export type MpnStatus = 'EVALUATING' | 'APPROVED' | 'DISABLED'
+
+/** supplied 代表這家廠商有報價。 */
+export interface CompanyPart {
+  partId: number
+  partNumber: string
+  partName: string
+  manufacturerName: string
+  mpn: string
+  status: MpnStatus
+  supplied: boolean
+}
+
+export interface ManufacturerPart {
+  id: number
+  manufacturerId: number
+  manufacturerCode: string
+  manufacturerName: string
+  manufacturerActive: boolean
+  mpn: string
+  status: MpnStatus
+  priority: number
+  statusReason: string
+  statusByName: string | null
+  statusAt: string | null
+  version: number
+}
+
+export interface Quote {
+  id: number
+  supplierId: number
+  supplierName: string
+  supplierActive: boolean
+  unitPrice: string
+  currency: string
+  minOrderQty: string
+  leadTimeDays: number
+  validFrom: string
+  validTo: string | null
+  expired: boolean
+  upcoming: boolean
+  version: number
+}
+
+/** purchased 為 false 時是自製零件，不能新增。 */
+export interface PartMpns {
+  items: { mpn: ManufacturerPart; quotes: Quote[] }[]
+  purchased: boolean
+  canManage: boolean
+  canApprove: boolean
 }
 
 /** 出庫中的完整內容，格式與後端的 PartData 相同。 */

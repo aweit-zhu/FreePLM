@@ -681,7 +681,7 @@ const db=[
 ['part_document','零件與文件關聯','part_id|bigint|FK → part\ndocument_id|bigint|FK → document，兩者組合唯一']]],
 ['供應商',[
 ['company','廠商','code|varchar(20)|廠商代碼，唯一\nname|varchar(200)|名稱\nis_manufacturer|boolean|是否為製造商\nis_supplier|boolean|是否為供應商\ncontact|text|聯絡資訊\nactive|boolean|是否啟用'],
-['manufacturer_part','製造商料號','part_id|bigint|FK → part\nmanufacturer_id|bigint|FK → company\nmpn|varchar(100)|製造商料號；三欄組合唯一\nstatus|varchar(12)|評估中、已核准、已停用\npriority|int|優先順序\nstatus_reason|text|品保填寫的原因\nstatus_by / status_at|bigint / timestamptz|核准或停用的人與時間'],
+['manufacturer_part','製造商料號','part_id|bigint|FK → part\nmanufacturer_id|bigint|FK → company\nmpn|varchar(100)|製造商料號\nmpn_normalized|text|忽略大小寫、全形半形、空白與連字號後的料號；與零件、製造商三欄組合唯一\nstatus|varchar(12)|評估中、已核准、已停用\npriority|int|優先順序\nstatus_reason|text|品保填寫的原因\nstatus_by / status_at|bigint / timestamptz|核准或停用的人與時間'],
 ['supplier_quote','供應商報價','manufacturer_part_id|bigint|FK → manufacturer_part\nsupplier_id|bigint|FK → company\nunit_price|numeric(18,6)|單價\ncurrency|char(3)|幣別，例如 TWD\nmin_order_qty|numeric(18,6)|最小訂購量\nlead_time_days|int|交期天數\nvalid_from / valid_to|date|有效期間']]],
 ['變更單據專屬資料',[
 ['ecr','ECR 專屬資料；共用欄位改存 form','form_id|bigint|主鍵，FK → form\nreason_type|text|變更原因類別；選項可以調整，因此保存選項文字\nproblem|text|問題描述\nproposal|text|建議方案\nurgency|text|緊急程度；保存選項文字\nimpact_cost / impact_stock|text|成本、庫存影響\nimpact_schedule / impact_quality|text|交期、品質影響\necn_id|bigint|FK → release_form，目前歸屬的 ECN'],

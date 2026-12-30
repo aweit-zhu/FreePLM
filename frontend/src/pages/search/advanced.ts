@@ -5,6 +5,7 @@ import type {
 } from '@/api/types'
 import { REFERENCES } from '@/pages/forms/forms'
 import { categoryOptions } from '@/pages/parts/parts'
+import { searchCompanies } from '@/pages/suppliers/suppliers'
 import { SEARCH_KINDS } from './search'
 
 const EMPTY = { EMPTY: '空白', NOT_EMPTY: '有內容' }
@@ -40,6 +41,7 @@ const COLUMNS: Record<SearchKind, string[]> = {
   BOM: ['description', 'checkedOutBy', 'updatedAt'],
   DOCUMENT: ['type', 'effectiveFrom', 'checkedOutBy'],
   FORM: ['type', 'state', 'owner', 'createdAt'],
+  SUPPLIER: ['manufacturer', 'supplier', 'active', 'contact'],
   PRODUCT: ['phase', 'updatedAt'],
   PROJECT: ['phase', 'runState', 'endDate'],
 }
@@ -106,6 +108,7 @@ async function searchCategories(keyword: string): Promise<Option[]> {
 /** 搜尋條件要引用的資料；人員可以選擇「我」。 */
 export const searchReference = (reference: SearchReference) => async (keyword: string): Promise<Option[]> => {
   if (reference === 'CATEGORY') return searchCategories(keyword)
+  if (reference === 'COMPANY') return searchCompanies('MANUFACTURER')(keyword)
   const found = await REFERENCES[reference]!.search(keyword)
   return reference === 'PERSON' && ME_OPTION.label.includes(keyword) ? [ME_OPTION, ...found] : found
 }

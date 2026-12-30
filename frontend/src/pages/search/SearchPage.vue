@@ -2,9 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import type { SearchResult } from '@/api/types'
+import type { SearchHit, SearchResult } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
 import StateBadge from '@/pages/parts/StateBadge.vue'
+import { MPN_STATUSES } from '@/pages/suppliers/suppliers'
 import { notifyError } from '@/utils/notify'
 import { SEARCH_KINDS, type SearchState, fromQuery, linkTo, toQuery } from './search'
 
@@ -19,6 +20,10 @@ const kindOptions = Object.entries(SEARCH_KINDS).map(([value, { label }]) => ({ 
 
 /** 變更條件時回到第一頁。 */
 const change = (part: Partial<SearchState>) => router.push({ path: '/search', query: toQuery({ ...state.value, page: 1, ...part }) })
+
+const mpnsOf = (h: SearchHit) => (h.type === 'PART' ? result.value!.mpns.filter((m) => m.partId === h.objectId) : [])
+/** 內容就是製造商料號時，由下方含狀態的那一行顯示。 */
+const showContent = (h: SearchHit) => !!h.content && !mpnsOf(h).some((m) => h.content.includes(m.mpn))
 
 let latest = 0
 watch(
@@ -78,7 +83,7 @@ watch(
     </div>
     <q-linear-progress v-if="loading" indeterminate />
     <q-separator />
-    <p v-if="!state.q" class="q-pa-lg q-mb-none text-grey-8">在上方的搜尋框輸入編號、名稱或規格。</p>
+    <p v-if="!state.q" class="q-pa-lg q-mb-none text-grey-8">在上方的搜尋框輸入編號、名稱、規格或製造商料號。</p>
     <div v-else-if="result && !result.total" class="q-pa-lg">
       <p class="text-weight-medium q-mb-sm">找不到符合「{{ state.q }}」的資料。</p>
       <ul class="q-my-none text-grey-8">
@@ -96,9 +101,13 @@ watch(
             <span class="text-weight-medium text-primary">{{ h.code }}</span>
             <span>{{ h.title }}</span>
           </q-item-label>
-          <q-item-label v-if="h.content" caption lines="2">{{ h.content }}</q-item-label>
+          <q-item-label v-if="showContent(h)" caption lines="2">{{ h.content }}</q-item-label>
+          <q-item-label v-for="m in mpnsOf(h)" :key="`${m.manufacturer} ${m.mpn}`" caption>
+            製造商料號 {{ m.manufacturer }} {{ m.mpn }}
+            <q-badge class="q-ml-xs" :color="MPN_STATUSES[m.status].color" :label="MPN_STATUSES[m.status].label" />
+          </q-item-label>
         </q-item-section>
-        <q-item-section v-if="h.version" side>
+        <q-item-section v-if="h.version || h.state" side>
           <div>{{ h.version }} <state-badge v-if="h.state" class="q-ml-xs" :state="h.state" /></div>
         </q-item-section>
       </q-item>

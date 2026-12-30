@@ -20,6 +20,7 @@ export const NAV: NavItem[] = [
       { label: '零件', icon: 'settings_input_component', to: '/parts' },
       { label: 'BOM', icon: 'account_tree', to: '/boms' },
       { label: '文件', icon: 'description', to: '/documents' },
+      { label: '廠商', icon: 'factory', to: '/suppliers' },
     ],
   },
   {

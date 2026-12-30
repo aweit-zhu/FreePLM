@@ -4,6 +4,7 @@ import com.freeplm.common.BusinessDate;
 import com.freeplm.common.PageQuery;
 import com.freeplm.search.SearchMapper.Criteria;
 import com.freeplm.search.SearchMapper.Hit;
+import com.freeplm.search.SearchMapper.MpnHit;
 import com.freeplm.search.SearchMapper.Word;
 import java.text.Normalizer;
 import java.util.List;
@@ -22,7 +23,7 @@ class SearchService {
     private static final int MAX_WORDS = 10;
 
     /** limited 代表符合的資料過多，只列出前 total 筆。 */
-    record SearchResult(List<Hit> items, long total, int page, int size, boolean limited) {
+    record SearchResult(List<Hit> items, long total, int page, int size, boolean limited, List<MpnHit> mpns) {
     }
 
     private final SearchMapper mapper;
@@ -35,7 +36,7 @@ class SearchService {
     public SearchResult search(String text, SearchKind type, boolean includeOld, PageQuery page) {
         List<Word> words = words(text);
         if (words.isEmpty()) {
-            return new SearchResult(List.of(), 0, page.page(), page.size(), false);
+            return new SearchResult(List.of(), 0, page.page(), page.size(), false, List.of());
         }
         boolean allShort = words.stream().allMatch(w -> w.text().codePointCount(0, w.text().length()) <= 2);
         String whole = words.stream().map(Word::text).collect(Collectors.joining());
@@ -46,7 +47,8 @@ class SearchService {
         long total = limited ? SHORT_KEYWORD_LIMIT : found;
         int size = (int) Math.min(page.size(), Math.max(0, total - page.offset()));
         List<Hit> items = size == 0 ? List.of() : mapper.find(criteria, BusinessDate.today(), size, page.offset());
-        return new SearchResult(items, total, page.page(), page.size(), limited);
+        List<Long> parts = items.stream().filter(h -> h.type() == SearchKind.PART).map(Hit::objectId).distinct().toList();
+        return new SearchResult(items, total, page.page(), page.size(), limited, parts.isEmpty() ? List.of() : mapper.findMpns(parts, words));
     }
 
     /** 與資料庫的 normalize_text 使用相同規則：忽略大小寫、全形半形與連字號。 */

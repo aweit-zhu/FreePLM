@@ -51,8 +51,19 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'parts/:id(\\d+)',
             component: () => import('@/pages/parts/PartPage.vue'),
-            props: (r) => ({ id: Number(r.params.id), openRevision: Number(r.query.revision) || undefined }),
+            props: (r) => ({
+              id: Number(r.params.id),
+              openRevision: Number(r.query.revision) || undefined,
+              openTab: r.query.tab === 'mpns' ? 'mpns' : undefined,
+            }),
             meta: { title: '零件' },
+          },
+          { path: 'suppliers', component: () => import('@/pages/suppliers/CompanyListPage.vue'), meta: { title: '廠商' } },
+          {
+            path: 'suppliers/:id(\\d+)',
+            component: () => import('@/pages/suppliers/CompanyPage.vue'),
+            props: (r) => ({ id: Number(r.params.id) }),
+            meta: { title: '廠商' },
           },
           { path: 'boms', component: () => import('@/pages/boms/BomListPage.vue'), meta: { title: 'BOM' } },
           {

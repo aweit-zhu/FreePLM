@@ -2,7 +2,7 @@
 
 <!-- 此檔案由 docs/diagrams/build.mjs 產生，請勿直接修改 -->
 
-共 71 張資料表，依功能分為 11 組，目前已建立 67 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
+共 71 張資料表，依功能分為 11 組，目前已建立 70 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
 
 - 綠色是已建立的資料表，藍色是規劃中的資料表。點選圖片可以放大。
 - 連線由上層資料表連到下層的外鍵欄位；右端分岔表示多筆，直線表示最多一筆。
@@ -103,9 +103,9 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `company` | 廠商 | 規劃中 |
-| `manufacturer_part` | 製造商料號 | 規劃中 |
-| `supplier_quote` | 供應商報價 | 規劃中 |
+| `company` | 廠商 | 已建立 |
+| `manufacturer_part` | 製造商料號 | 已建立 |
+| `supplier_quote` | 供應商報價 | 已建立 |
 
 ## 變更單據專屬資料
 

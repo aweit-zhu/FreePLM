@@ -213,7 +213,7 @@ function modules() {
     ['工程資料', ['產品與專案', '零件', 'BOM', '文件與圖面', '供應商']],
     ['共用基礎', ['登入與權限', '稽核紀錄', '出庫入庫與版次', '全域搜尋']],
   ]
-  const done = new Set(['登入與權限', '稽核紀錄', '產品與專案', '零件', 'BOM', '出庫入庫與版次', '全域搜尋', '文件與圖面', '單據架構', '簽核引擎', '發行檢查', 'Item Change', 'BOM Apply', 'Document Change', 'ECR', 'ECN'])
+  const done = new Set(['登入與權限', '稽核紀錄', '產品與專案', '零件', 'BOM', '出庫入庫與版次', '全域搜尋', '文件與圖面', '供應商', '單據架構', '簽核引擎', '發行檢查', 'Item Change', 'BOM Apply', 'Document Change', 'ECR', 'ECN'])
   let s = ''
   layers.forEach(([name, items], i) => {
     const y = 20 + i * 104

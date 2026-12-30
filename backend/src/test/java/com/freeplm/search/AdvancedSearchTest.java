@@ -190,7 +190,7 @@ class AdvancedSearchTest extends FormFixture {
         long type = publishedType(searchable("客戶名稱", "TEXT"), searchable("承辦人", "PERSON"), searchable("報告", "ATTACHMENT"),
                 searchable("期限", "DATE"), searchable("相關 BOM", "BOM"), searchable("相關單據", "FORM"));
         createForm(type);
-        for (String kind : List.of("PRODUCT", "PROJECT", "PART", "BOM", "DOCUMENT", "FORM")) {
+        for (String kind : List.of("PRODUCT", "PROJECT", "PART", "BOM", "DOCUMENT", "FORM", "SUPPLIER")) {
             tryFields(kind, null);
         }
         tryFields("FORM", type);

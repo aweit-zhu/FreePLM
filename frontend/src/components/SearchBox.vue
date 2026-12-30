@@ -22,7 +22,7 @@ function submit() {
 
 <template>
   <form role="search" class="search-box" @submit.prevent="submit">
-    <q-input v-model="text" dense standout="bg-white text-dark" dark type="search" maxlength="200" placeholder="搜尋編號、名稱、規格" aria-label="全域搜尋">
+    <q-input v-model="text" dense standout="bg-white text-dark" dark type="search" maxlength="200" placeholder="搜尋編號、名稱、規格、製造商料號" aria-label="全域搜尋">
       <template #prepend><q-icon name="search" /></template>
     </q-input>
   </form>

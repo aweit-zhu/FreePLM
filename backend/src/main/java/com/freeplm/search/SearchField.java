@@ -3,6 +3,7 @@ package com.freeplm.search;
 import com.freeplm.search.AdvancedQuery.Operator;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 進階搜尋可以使用的欄位。SQL 只由程式產生，使用者的輸入一律以參數傳入。
@@ -43,6 +44,7 @@ record SearchField(String key, String label, Type type, Reference reference, Lis
         PRODUCT("(SELECT x.code || ' ' || x.name FROM product x WHERE x.id = %s)"),
         PROJECT("(SELECT x.code || ' ' || x.name FROM project x WHERE x.id = %s)"),
         FORM("(SELECT x.form_number || ' ' || x.title FROM form x WHERE x.id = %s)"),
+        COMPANY("(SELECT x.code || ' ' || x.name FROM company x WHERE x.id = %s)"),
         CATEGORY("(SELECT x.code || ' ' || x.name FROM part_category x WHERE x.id = %s)");
 
         private final String label;
@@ -83,6 +85,13 @@ record SearchField(String key, String label, Type type, Reference reference, Lis
 
     static SearchField choice(String key, String label, List<Choice> choices, String value) {
         return new SearchField(key, label, Type.CHOICE, null, choices, value, false, null);
+    }
+
+    /** rows 傳回欄位名稱為 v 的多筆代碼。 */
+    static SearchField choices(String key, String label, List<Choice> choices, String rows) {
+        String names = choices.stream().map(c -> "WHEN '" + c.value() + "' THEN '" + c.label() + "'").collect(Collectors.joining(" "));
+        return new SearchField(key, label, Type.CHOICE, null, choices, rows, true,
+                joined("SELECT CASE i.v " + names + " END AS v FROM (" + rows + ") i"));
     }
 
     static SearchField reference(String key, String label, Reference reference, String id) {

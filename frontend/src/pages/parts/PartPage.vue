@@ -12,6 +12,7 @@ import MessagePage from '@/pages/MessagePage.vue'
 import StructurePanel from '@/pages/boms/StructurePanel.vue'
 import WhereUsedPanel from '@/pages/boms/WhereUsedPanel.vue'
 import PartDocumentsPanel from '@/pages/documents/PartDocumentsPanel.vue'
+import MpnPanel from '@/pages/suppliers/MpnPanel.vue'
 import { formatTime } from '@/utils/audit'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import DuplicatePanel from './DuplicatePanel.vue'
@@ -22,13 +23,15 @@ import StateBadge from './StateBadge.vue'
 import { SCOPES, SOURCES, isReleased, revisionLabel } from './parts'
 import { usePart } from './work'
 
-/** openRevision 為開啟時顯示的版次，省略時為最新版次。 */
-const props = defineProps<{ id: number; openRevision?: number }>()
+/** openRevision 為開啟時顯示的版次，省略時為最新版次；openTab 為開啟時的分頁。 */
+const props = defineProps<{ id: number; openRevision?: number; openTab?: 'mpns' }>()
 const $q = useQuasar()
 const router = useRouter()
 const { detail, missing, loaded, autosave, load } = usePart(() => props.id)
-const tab = ref('info')
+const tab = ref<string>(props.openTab ?? 'info')
 const changingScope = ref(false)
+/** 製造商料號改變後，相似零件與異動歷程需要重新載入。 */
+const mpnVersion = ref(0)
 const busy = ref(false)
 const revisionId = ref<number | null>(props.openRevision ?? null)
 /** 預設顯示最新版次，可由版次歷程切換。 */
@@ -113,6 +116,7 @@ onMounted(load)
         <q-tab name="info" label="基本資料" />
         <q-tab v-if="detail.bomId || revision.source === 'MAKE'" name="bom" label="BOM" />
         <q-tab name="used" label="用在哪裡" />
+        <q-tab name="mpns" label="製造商料號" />
         <q-tab name="documents" label="文件" />
         <q-tab name="revisions" label="版次歷程" />
         <q-tab name="duplicates" label="相似零件" />
@@ -178,6 +182,7 @@ onMounted(load)
           </template>
         </q-tab-panel>
         <q-tab-panel name="used"><where-used-panel :key="loaded" :part-id="id" /></q-tab-panel>
+        <q-tab-panel name="mpns"><mpn-panel :key="loaded" :part-id="id" @changed="mpnVersion++" /></q-tab-panel>
         <q-tab-panel name="documents"><part-documents-panel :key="loaded" :part-id="id" /></q-tab-panel>
         <q-tab-panel name="revisions">
           <q-markup-table flat bordered wrap-cells>
@@ -228,8 +233,8 @@ onMounted(load)
             @restored="restored"
           />
         </q-tab-panel>
-        <q-tab-panel name="duplicates"><duplicate-panel :key="loaded" :part-id="id" :can-edit="detail.canEdit" /></q-tab-panel>
-        <q-tab-panel name="history"><audit-history :key="loaded" subject-type="PART" :subject-id="id" /></q-tab-panel>
+        <q-tab-panel name="duplicates"><duplicate-panel :key="`${loaded}-${mpnVersion}`" :part-id="id" :can-edit="detail.canEdit" /></q-tab-panel>
+        <q-tab-panel name="history"><audit-history :key="`${loaded}-${mpnVersion}`" subject-type="PART" :subject-id="id" /></q-tab-panel>
       </q-tab-panels>
     </q-card>
     <scope-dialog v-if="changingScope" :detail="detail" @close="changingScope = false" @saved="load" />

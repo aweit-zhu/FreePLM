@@ -65,7 +65,7 @@ onMounted(async () => {
 
 <template>
   <template v-if="data">
-    <p class="text-body2 text-grey-8">比對未停用零件的名稱與規格，忽略大小寫、全形半形、空白與連字號。</p>
+    <p class="text-body2 text-grey-8">比對未停用零件的名稱、規格與製造商料號，忽略大小寫、全形半形、空白與連字號。</p>
     <p v-if="!data.matches.length">沒有相同或相似的零件。</p>
     <q-markup-table v-else flat bordered wrap-cells>
       <thead>
@@ -88,8 +88,9 @@ onMounted(async () => {
           <td>
             <q-badge
               :color="m.part.kind === 'EXACT' ? 'negative' : 'orange-9'"
-              :label="m.part.kind === 'EXACT' ? '完全相同' : '相似'"
+              :label="m.part.sharedMpn ? '製造商料號相同' : m.part.kind === 'EXACT' ? '完全相同' : '相似'"
             />
+            <div v-if="m.part.sharedMpn" class="text-caption">{{ m.part.sharedMpn }}</div>
           </td>
           <td>
             <div v-for="w in m.waivers" :key="w.createdAt">
@@ -121,7 +122,7 @@ onMounted(async () => {
 
     <template v-if="data.pending.length || auth.can('part.waive_duplicate')">
       <h2 class="text-subtitle1 text-weight-medium q-mt-lg q-mb-sm">重複料號放行</h2>
-      <p class="text-body2 text-grey-8">允許指定的人另外建立一個與本零件完全相同的零件，只能使用一次。</p>
+      <p class="text-body2 text-grey-8">允許指定的人另外建立一個與本零件完全相同的零件，或在另一個零件使用相同的製造商料號，只能使用一次。</p>
       <ul v-if="data.pending.length">
         <li v-for="p in data.pending" :key="p.id">
           {{ p.grantedToName }}可以建立，尚未使用。原因：{{ p.reason }}（{{ p.approvedByName }}，{{ formatTime(p.createdAt) }}）

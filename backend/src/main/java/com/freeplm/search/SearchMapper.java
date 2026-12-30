@@ -16,6 +16,10 @@ interface SearchMapper {
             String content, String state, boolean latest) {
     }
 
+    /** status 為 EVALUATING、APPROVED 或 DISABLED。 */
+    record MpnHit(long partId, String manufacturer, String mpn, String status) {
+    }
+
     /** words 為正規化後的關鍵字，whole 為全部相連的內容。limit 為最多計算的筆數，null 代表不限制。 */
     record Criteria(String whole, List<Word> words, SearchKind type, boolean includeOld, Integer limit) {
     }
@@ -56,12 +60,21 @@ interface SearchMapper {
                 WHEN <foreach collection="c.words" item="w" separator=" AND ">
                   (strpos(s.code_normalized, #{w.text}) > 0 OR strpos(s.title_normalized, #{w.text}) > 0)</foreach> THEN 2
                 ELSE 3 END,
-                s.code, array_position(ARRAY['PRODUCT', 'PROJECT', 'PART', 'BOM', 'DOCUMENT', 'FORM'], s.object_type::text), s.object_id,
+                s.code, array_position(ARRAY['PRODUCT', 'PROJECT', 'PART', 'BOM', 'DOCUMENT', 'FORM', 'SUPPLIER'], s.object_type::text), s.object_id,
                 s.rev_seq DESC
             LIMIT #{size} OFFSET #{offset}
             </script>""")
     List<Hit> find(@Param("c") Criteria criteria, @Param("today") LocalDate today, @Param("size") int size,
             @Param("offset") int offset);
+
+    /** 符合任一關鍵字的製造商料號。 */
+    @Select("<script>" + """
+            SELECT m.part_id, c.name AS manufacturer, m.mpn, m.status FROM manufacturer_part m JOIN company c ON c.id = m.manufacturer_id
+            WHERE m.part_id IN <foreach collection="partIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+              AND (<foreach collection="words" item="w" separator=" OR ">strpos(m.mpn_normalized, #{w.text}) > 0</foreach>)
+            ORDER BY m.part_id, m.priority, m.id
+            </script>""")
+    List<MpnHit> findMpns(@Param("partIds") List<Long> partIds, @Param("words") List<Word> words);
 
     @Select("<script>SELECT count(*) FROM (SELECT 1 " + MATCHES
             + "<if test='c.limit != null'>LIMIT #{c.limit}</if>) m</script>")

@@ -43,6 +43,7 @@ export const SUBJECT_LABELS: Record<string, string> = {
   PRODUCT: '產品',
   PROJECT: '專案',
   PART: '零件',
+  SUPPLIER: '廠商',
   BOM: 'BOM',
   DOCUMENT: '文件',
   FORM: '單據',
@@ -140,6 +141,13 @@ const FIELD_LABELS: Record<string, string> = {
   changeItems: '變更項目',
   affectedItems: '受影響項目',
   sourceEcrs: '來源 ECR',
+  manufacturer: '製造商',
+  supplier: '供應商',
+  contact: '聯絡資訊',
+  manufacturerPart: '製造商料號',
+  approvalStatus: '核准狀態',
+  priority: '優先順序',
+  quote: '報價',
   tasks: '執行項目',
 }
 
