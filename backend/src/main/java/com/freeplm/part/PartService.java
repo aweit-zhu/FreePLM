@@ -31,17 +31,20 @@ import com.freeplm.part.PartMapper.PartSource;
 import com.freeplm.part.PartMapper.ProductRef;
 import com.freeplm.part.PartMapper.Revision;
 import com.freeplm.part.PartMapper.RevisionState;
+import com.freeplm.part.PartStructureMapper.OwnBom;
+import com.freeplm.version.VersionKind;
+import com.freeplm.version.VersionService;
+import com.freeplm.version.VersionService.Status;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /** 零件主檔與版次、歸屬，以及產品的成品料號。 */
@@ -58,23 +61,29 @@ class PartService {
             specification = Texts.orEmpty(specification);
         }
 
+        PartData toData(JsonNode attributes) {
+            return new PartData(categoryId, uomId, scope, List.copyOf(productIds), name, specification, source, attributes);
+        }
+
         Content toCompare(Long partId) {
             return new Content(partId, categoryId, name, specification);
         }
     }
 
-    /** revisions 由新到舊；itemOf 為以此零件作為成品的產品。 */
-    record PartDetail(Part part, List<ProductRef> products, List<Revision> revisions, List<AttributeField> attributes,
-            ProductRef itemOf, boolean canEdit, boolean canDelete, boolean canChangeScope) {
+    /** revisions 由新到舊；itemOf 為以此零件作為成品的產品；checkout 為最新版次的出庫狀態。 */
+    record PartDetail(Part part, List<ProductRef> products, List<Revision> revisions, Status checkout,
+            List<AttributeField> attributes, ProductRef itemOf, Long bomId, boolean canEdit, boolean canDelete, boolean canChangeScope,
+            boolean canCreateBom) {
     }
 
     record ProductItems(List<ProductRef> items, boolean canManage) {
     }
 
-    private static final Map<PartScope, String> SCOPE_LABELS = Map.of(PartScope.COMMON, "共用", PartScope.DEDICATED, "產品專用");
-    private static final Map<PartSource, String> SOURCE_LABELS = Map.of(PartSource.MAKE, "自製", PartSource.BUY, "外購");
-
     private final PartMapper mapper;
+    private final PartStructureMapper structure;
+    private final PartVersionData data;
+    private final PartScopeValidator scopes;
+    private final VersionService versions;
     private final MasterDataService masterData;
     private final DuplicateService duplicates;
     private final AttributeService attributes;
@@ -83,10 +92,15 @@ class PartService {
     private final TransactionLock locks;
     private final AuditService audit;
 
-    PartService(PartMapper mapper, MasterDataService masterData, DuplicateService duplicates,
-            AttributeService attributes, EditScopePolicy policy, NumberSequence numbers, TransactionLock locks,
+    PartService(PartMapper mapper, PartStructureMapper structure, PartVersionData data, PartScopeValidator scopes,
+            VersionService versions, MasterDataService masterData, DuplicateService duplicates, AttributeService attributes,
+            EditScopePolicy policy, NumberSequence numbers, TransactionLock locks,
             AuditService audit) {
         this.mapper = mapper;
+        this.structure = structure;
+        this.data = data;
+        this.scopes = scopes;
+        this.versions = versions;
         this.masterData = masterData;
         this.duplicates = duplicates;
         this.attributes = attributes;
@@ -102,7 +116,8 @@ class PartService {
     public PageResult<PartRow> find(PartFilter filter, PageQuery page) {
         LocalDate today = BusinessDate.today();
         PartFilter f = new PartFilter(Texts.orNull(filter.keyword()), filter.categoryId(), filter.source(),
-                filter.scope(), filter.productId(), Texts.orNull(filter.state()));
+                filter.scope(), filter.productId(), filter.projectId(),
+                filter.includeShared(), filter.checkedOut(), Texts.orNull(filter.state()));
         return PageResult.of(mapper.find(f, today, page.size(), page.offset()), mapper.count(f, today), page);
     }
 
@@ -113,11 +128,17 @@ class PartService {
         List<Revision> revisions = mapper.findRevisions(id, BusinessDate.today());
         boolean editable = policy.canEdit(me, Permission.PART_EDIT, ids(products));
         boolean released = everReleased(revisions);
-        return new PartDetail(part, products, revisions,
-                attributes.fields(AttributeTarget.PART, part.categoryId(),
-                        revisions.stream().map(Revision::attributes).toList()),
-                mapper.findItemProduct(id), editable && revisions.get(0).state() == RevisionState.DRAFT,
-                editable && !released, released && me.has(Permission.PART_CHANGE_SCOPE));
+        Status checkout = versions.status(VersionKind.PART, revisions.get(0).id(), me);
+        List<JsonNode> values = new ArrayList<>(revisions.stream().map(Revision::attributes).toList());
+        if (checkout.workingCopy() != null) {
+            values.add(checkout.workingCopy().path("attributes"));
+        }
+        OwnBom bom = structure.findOwnBom(id);
+        return new PartDetail(part, products, revisions, checkout,
+                attributes.fields(AttributeTarget.PART, part.categoryId(), values), mapper.findItemProduct(id),
+                bom == null ? null : bom.id(), editable && revisions.get(0).state() == RevisionState.DRAFT,
+                editable && !released, released && me.has(Permission.PART_CHANGE_SCOPE),
+                editable && bom == null && part.obsoleteFrom() == null && revisions.get(0).source() == PartSource.MAKE);
     }
 
     /** 指定日期的現行版次：生效日不晚於該日的最新已發行版次。 */
@@ -132,7 +153,7 @@ class PartService {
 
     @Transactional
     public PartDetail create(String partNumber, PartContent content, CurrentUser me) {
-        requireScope(content.scope(), content.productIds());
+        PartVersionData.requireScope(content.scope(), content.productIds());
         policy.requireEdit(me, Permission.PART_EDIT, content.productIds());
         locks.exclusive(Scope.PART_IDENTITY);
         Category category = masterData.categoryForPart(content.categoryId(), null);
@@ -141,59 +162,48 @@ class PartService {
         var values = attributes.merge(AttributeTarget.PART, content.categoryId(), content.attributes(),
                 JsonNodeFactory.instance.objectNode());
         long id = mapper.insertPart(partNumber(partNumber, category), content, me.id());
-        mapper.insertFirstRevision(id, content, values, me.id());
-        saveProducts(id, content.productIds());
+        long revisionId = mapper.insertFirstRevision(id, content, values, me.id());
+        data.saveProducts(id, content.productIds());
         duplicates.useWaivers(waivers, id);
+        versions.recordFirst(VersionKind.PART, revisionId, "建立", me.id());
         Part created = require(id);
-        audit.record(me.id(), AuditAction.CREATE, target(created), null, snapshot(created), null);
+        audit.record(me.id(), AuditAction.CREATE, target(created), null, data.snapshot(created), null);
         return get(id, me);
     }
 
-    /** 直接修改草稿的內容。出庫與入庫實作後，改由入庫時呼叫。 */
+    /** 儲存出庫者的工作副本，入庫後才會寫入零件。回傳工作副本新的 version。 */
     @Transactional
-    public PartDetail update(long id, PartContent content, int version, CurrentUser me) {
-        locks.exclusive(Scope.PART_IDENTITY);
-        mapper.lockPart(id);
-        Part before = require(id);
-        List<Revision> revisions = mapper.findRevisions(id, BusinessDate.today());
-        Set<Long> productsBefore = ids(mapper.findProducts(id));
-        policy.requireEdit(me, Permission.PART_EDIT, productsBefore);
-        Revision draft = requireDraft(revisions.get(0));
-        if (everReleased(revisions)) {
-            requireFixedFields(before, productsBefore, content);
-        } else {
-            requireScope(content.scope(), content.productIds());
-            policy.requireEdit(me, Permission.PART_EDIT, content.productIds());
-            requireStillItem(id, content.scope(), content.productIds());
-        }
-        masterData.categoryForPart(content.categoryId(), before.categoryId());
-        masterData.uomForPart(content.uomId(), before.uomId());
-        List<Long> waivers = duplicates.requireAllowed(content.toCompare(id), before.createdBy(), me.id());
-        var values = attributes.merge(AttributeTarget.PART, content.categoryId(), content.attributes(), draft.attributes());
-        Map<String, Object> old = snapshot(before);
-        OptimisticLock.check(mapper.updatePart(id, content, version, me.id()));
-        OptimisticLock.check(mapper.updateRevision(draft.id(), content, values, me.id()));
-        replaceProducts(id, content.productIds());
-        duplicates.useWaivers(waivers, id);
-        Part after = require(id);
-        audit.recordUpdate(me.id(), target(after), old, snapshot(after));
-        return get(id, me);
+    public int saveWorkingCopy(long id, PartContent content, int version, CurrentUser me) {
+        Part part = require(id);
+        return versions.save(VersionKind.PART, latest(id).id(), version, me, current -> {
+            PartData merged = content.toData(attributes.merge(AttributeTarget.PART, content.categoryId(),
+                    content.attributes(), data.parse(current).attributes()));
+            data.check(part, merged, me);
+            return data.toJson(merged);
+        });
     }
 
-    /** BOM、文件與單據以外鍵引用零件；未逐一列出的引用由資料庫拒絕。 */
+    /** 未發行的零件連同自己的 BOM 草稿一併刪除。文件與單據以外鍵引用零件；未逐一列出的引用由資料庫拒絕。 */
     @Transactional
     public void delete(long id, int version, CurrentUser me) {
         mapper.lockPart(id);
         Part part = require(id);
         policy.requireEdit(me, Permission.PART_EDIT, ids(mapper.findProducts(id)));
-        if (everReleased(mapper.findRevisions(id, BusinessDate.today()))) {
+        List<Revision> revisions = mapper.findRevisions(id, BusinessDate.today());
+        if (everReleased(revisions)) {
             throw ApiException.conflict("part_released", "零件已經發行過，不能刪除，只能透過變更單據停用");
         }
         ProductRef itemOf = mapper.findItemProduct(id);
         if (itemOf != null) {
             throw ApiException.conflict("in_use", "零件仍被使用，不能刪除：" + itemOf.code() + " 的成品料號");
         }
-        Map<String, Object> old = snapshot(part);
+        List<String> parents = structure.findBomsUsing(id);
+        if (!parents.isEmpty()) {
+            throw ApiException.conflict("in_use", "零件仍被使用，不能刪除：" + String.join("、", parents) + " 的 BOM");
+        }
+        versions.requireNotHeldByOthers(VersionKind.PART, revisions.get(0).id(), me);
+        Map<String, Object> old = data.snapshot(part);
+        deleteOwnBom(part, me);
         mapper.deleteProducts(id);
         mapper.deleteRevisions(id);
         try {
@@ -202,6 +212,20 @@ class PartService {
             throw ApiException.conflict("in_use", "零件仍被其他資料使用，不能刪除");
         }
         audit.record(me.id(), AuditAction.DELETE, target(part), old, null, null);
+    }
+
+    private void deleteOwnBom(Part part, CurrentUser me) {
+        OwnBom bom = structure.findOwnBom(part.id());
+        if (bom == null) {
+            return;
+        }
+        if (bom.released()) {
+            throw ApiException.conflict("in_use", part.partNumber() + " 的 BOM 已經發行，不能刪除");
+        }
+        versions.requireNotHeldByOthers(VersionKind.BOM, bom.revisionId(), me);
+        structure.deleteBomRevisions(bom.id());
+        structure.deleteBom(bom.id());
+        audit.record(me.id(), AuditAction.DELETE, new AuditService.Target(AuditSubject.BOM, bom.id(), part.partNumber()));
     }
 
     private String partNumber(String requested, Category category) {
@@ -230,68 +254,29 @@ class PartService {
         return latest;
     }
 
-    /** 發行後固定在主檔的內容，改版時也不能修改。 */
-    private static void requireFixedFields(Part part, Set<Long> productIds, PartContent content) {
-        if (content.uomId() != part.uomId()) {
-            throw ApiException.invalid("uomId", "uom_fixed", "零件發行後不能變更單位，請建立新料號");
-        }
-        if (content.categoryId() != part.categoryId()) {
-            throw ApiException.invalid("categoryId", "category_fixed", "零件發行後不能變更分類，請建立新料號");
-        }
-        if (content.scope() != part.scope() || !content.productIds().equals(productIds)) {
-            throw ApiException.invalid("scope", "scope_fixed", "已發行零件的歸屬須由研發主管變更");
-        }
-    }
-
     // ---- 歸屬 ----
 
-    /** 變更已發行零件的歸屬。對 BOM 的影響於 BOM 完成後一併檢查。 */
+    /** 變更已發行零件的歸屬。 */
     @Transactional
     public PartDetail changeScope(long id, PartScope scope, Set<Long> productIds, int version, CurrentUser me) {
+        locks.exclusive(Scope.BOM_STRUCTURE);
         mapper.lockPart(id);
         Part before = require(id);
         if (!everReleased(mapper.findRevisions(id, BusinessDate.today()))) {
-            throw ApiException.conflict("part_not_released", "尚未發行的零件，請在編輯零件時變更歸屬");
+            throw ApiException.conflict("part_not_released", "尚未發行的零件，請出庫後變更歸屬");
         }
-        requireScope(scope, productIds);
-        requireStillItem(id, scope, productIds);
-        Map<String, Object> old = scopeSnapshot(before);
+        PartVersionData.requireScope(scope, productIds);
+        data.requireStillItem(id, scope, productIds);
+        scopes.requireScopeChange(id, productIds);
+        Map<String, Object> old = data.scopeSnapshot(before);
         OptimisticLock.check(mapper.updateScope(id, scope, version, me.id()));
-        replaceProducts(id, productIds);
-        Map<String, Object> changed = scopeSnapshot(require(id));
+        mapper.deleteProducts(id);
+        data.saveProducts(id, productIds);
+        Map<String, Object> changed = data.scopeSnapshot(require(id));
         if (!old.equals(changed)) {
             audit.record(me.id(), AuditAction.SCOPE_CHANGED, target(before), old, changed, null);
         }
         return get(id, me);
-    }
-
-    private static void requireScope(PartScope scope, Set<Long> productIds) {
-        if (scope == PartScope.DEDICATED && productIds.isEmpty()) {
-            throw ApiException.invalid("productIds", "product_required", "產品專用的零件至少需要一個適用產品");
-        }
-        if (scope == PartScope.COMMON && !productIds.isEmpty()) {
-            throw ApiException.invalid("productIds", "product_not_allowed", "共用零件不能指定適用產品");
-        }
-    }
-
-    private void requireStillItem(long partId, PartScope scope, Set<Long> productIds) {
-        ProductRef itemOf = mapper.findItemProduct(partId);
-        if (itemOf != null && (scope == PartScope.COMMON || !productIds.contains(itemOf.id()))) {
-            throw ApiException.conflict("is_product_item", "這是 " + itemOf.code() + " 的成品料號，必須維持為該產品的專用零件");
-        }
-    }
-
-    private void replaceProducts(long partId, Set<Long> productIds) {
-        mapper.deleteProducts(partId);
-        saveProducts(partId, productIds);
-    }
-
-    private void saveProducts(long partId, Set<Long> productIds) {
-        for (long productId : new TreeSet<>(productIds)) {
-            if (mapper.insertProduct(partId, productId) == 0) {
-                throw ApiException.invalid("productIds", "product_not_found", "選擇的產品不存在");
-            }
-        }
     }
 
     // ---- 成品料號 ----
@@ -420,19 +405,5 @@ class PartService {
 
     private static AuditService.Target target(Part p) {
         return new AuditService.Target(AuditSubject.PART, p.id(), p.partNumber());
-    }
-
-    private Map<String, Object> scopeSnapshot(Part p) {
-        return Map.of("scope", SCOPE_LABELS.get(p.scope()), "products",
-                mapper.findProducts(p.id()).stream().map(ProductRef::code).toList());
-    }
-
-    private Map<String, Object> snapshot(Part p) {
-        Revision r = latest(p.id());
-        Map<String, Object> values = new HashMap<>(scopeSnapshot(p));
-        values.putAll(Map.of("partNumber", p.partNumber(), "category", p.categoryName(), "uom", p.uomCode(), "name",
-                r.name(), "specification", r.specification(), "source", SOURCE_LABELS.get(r.source()), "attributes",
-                attributes.describe(AttributeTarget.PART, r.attributes())));
-        return values;
     }
 }

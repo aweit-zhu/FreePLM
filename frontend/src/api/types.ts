@@ -239,6 +239,9 @@ export interface PartRow {
   currentRev: string | null
   obsolete: boolean
   obsoleteFrom: string | null
+  revisionId: number
+  checkedOutBy: number | null
+  checkedOutByName: string | null
 }
 
 export interface PartRevision {
@@ -273,11 +276,14 @@ export interface PartDetail {
   }
   products: Ref[]
   revisions: PartRevision[]
+  checkout: Checkout<PartContent>
   attributes: AttributeField[]
   itemOf: Ref | null
+  bomId: number | null
   canEdit: boolean
   canDelete: boolean
   canChangeScope: boolean
+  canCreateBom: boolean
 }
 
 export interface PartMatch {
@@ -295,4 +301,179 @@ export interface PartDuplicates {
     waivers: { kind: 'EXACT' | 'SIMILAR'; reason: string; createdByName: string; createdAt: string }[]
   }[]
   pending: { id: number; approvedByName: string; grantedToName: string; reason: string; createdAt: string }[]
+}
+
+/** 出庫中的完整內容，格式與後端的 PartData 相同。 */
+export interface PartContent {
+  categoryId: number
+  uomId: number
+  scope: PartScope
+  productIds: number[]
+  name: string
+  specification: string
+  source: PartSource
+  attributes: Record<string, string | number>
+}
+
+export type VersionKind = 'PART' | 'BOM'
+
+/** 出庫狀態。denied 為不能出庫的原因；workingCopy 與 version 只提供給出庫者。 */
+export interface Checkout<T = unknown> {
+  userId: number | null
+  userName: string | null
+  checkedOutAt: string | null
+  mine: boolean
+  denied: string | null
+  canForceCancel: boolean
+  workingCopy: T | null
+  version: number | null
+}
+
+export interface Iteration {
+  id: number
+  revisionId: number
+  rev: string
+  iterationNo: number
+  note: string
+  released: boolean
+  createdByName: string | null
+  createdAt: string
+}
+
+export interface FieldChange {
+  label: string
+  left: string | null
+  right: string | null
+  changed: boolean
+}
+
+export interface Comparison {
+  fields: FieldChange[]
+  items: { label: string; change: 'SAME' | 'ADDED' | 'REMOVED' | 'CHANGED'; fields: FieldChange[] }[]
+  same: boolean
+}
+
+export interface PartSide {
+  version: string
+  released: boolean
+  effectiveFrom: string | null
+  bom: { id: number; version: string; released: boolean } | null
+}
+
+export interface PartComparison {
+  left: PartSide
+  right: PartSide
+  part: Comparison
+  bom: Comparison | null
+}
+
+export interface BomRow {
+  id: number
+  partId: number
+  partNumber: string
+  name: string
+  revisionId: number
+  rev: string
+  iterationNo: number
+  state: RevisionState
+  currentRev: string | null
+  obsolete: boolean
+  checkedOutBy: number | null
+  checkedOutByName: string | null
+}
+
+export interface BomRevision {
+  id: number
+  rev: string
+  iterationNo: number
+  state: RevisionState
+  effectiveFrom: string | null
+  changeNote: string
+  updatedAt: string
+  updatedByName: string | null
+}
+
+export interface BomSubstitute {
+  partId: number
+  quantity: number
+}
+
+export interface BomLine {
+  lineNo: number
+  partId: number
+  quantity: number
+  referenceDesignator: string
+  attributes: Record<string, string | number>
+  remark: string
+  substitutes: BomSubstitute[]
+}
+
+export interface BomContent {
+  description: string
+  baseQuantity: number
+  attributes: Record<string, string | number>
+  lines: BomLine[]
+}
+
+export interface BomComponent {
+  id: number
+  partNumber: string
+  name: string
+  specification: string
+  uomCode: string
+  decimalPlaces: number
+  obsoleteFrom: string | null
+  released: boolean
+}
+
+export interface BomWarning {
+  partId: number
+  message: string
+}
+
+export interface BomDetail {
+  bom: { id: number; partId: number; partNumber: string; name: string; obsoleteFrom: string | null; obsolete: boolean }
+  revisions: BomRevision[]
+  revisionId: number
+  content: BomContent
+  components: BomComponent[]
+  warnings: BomWarning[]
+  checkout: Checkout<BomContent>
+  attributes: AttributeField[]
+  lineAttributes: AttributeField[]
+}
+
+export interface StructureRow {
+  level: number
+  partId: number
+  partNumber: string
+  name: string
+  uomCode: string
+  partVersion: string | null
+  partReleased: boolean
+  bomId: number | null
+  bomVersion: string | null
+  bomReleased: boolean
+  baseQuantity: number | null
+  lineNo: number | null
+  quantity: number | null
+  totalQuantity: number
+  referenceDesignator: string | null
+  remark: string | null
+  obsolete: boolean
+  substitutes: { partId: number; partNumber: string; name: string; quantity: number }[] | null
+}
+
+export interface Usage {
+  childId: number
+  partId: number
+  partNumber: string
+  name: string
+  bomId: number
+  version: string
+  state: RevisionState
+  quantity: number
+  baseQuantity: number
+  substitute: boolean
+  productItemOf: string | null
 }

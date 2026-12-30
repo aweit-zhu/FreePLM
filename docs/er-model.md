@@ -2,7 +2,7 @@
 
 <!-- 此檔案由 docs/diagrams/build.mjs 產生，請勿直接修改 -->
 
-共 70 張資料表，依功能分為 11 組，目前已建立 24 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
+共 70 張資料表，依功能分為 11 組，目前已建立 30 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
 
 - 綠色是已建立的資料表，藍色是規劃中的資料表。點選圖片可以放大。
 - 連線由上層資料表連到下層的外鍵欄位；右端分岔表示多筆，直線表示最多一筆。
@@ -50,12 +50,12 @@
 | `part_category` | 零件分類 | 已建立 |
 | `part` | 零件主檔 | 已建立 |
 | `part_revision` | 零件版次 | 已建立 |
-| `bom` | BOM 主檔，一個零件一份 | 規劃中 |
+| `bom` | BOM 主檔，一個零件一份 | 已建立 |
 | `custom_attribute` | 零件、BOM 與文件的自訂屬性 | 已建立 |
 | `custom_attribute_category` | 零件屬性的適用分類 | 已建立 |
-| `bom_revision` | BOM 版次 | 規劃中 |
-| `bom_line` | BOM 明細 | 規劃中 |
-| `bom_substitute` | 替代料 | 規劃中 |
+| `bom_revision` | BOM 版次 | 已建立 |
+| `bom_line` | BOM 明細 | 已建立 |
+| `bom_substitute` | 替代料 | 已建立 |
 | `duplicate_waiver` | 重複料號的理由與放行 | 已建立 |
 | `adoption_confirm` | BOM 採用確認 | 規劃中 |
 | `uom` | 計量單位 | 已建立 |
@@ -80,8 +80,8 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `checkout` | 目前出庫中的資料 | 規劃中 |
-| `revision_iteration` | 小版本歷程 | 規劃中 |
+| `checkout` | 目前出庫中的資料 | 已建立 |
+| `revision_iteration` | 小版本歷程 | 已建立 |
 
 ## 文件與檔案
 

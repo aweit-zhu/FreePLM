@@ -40,6 +40,10 @@ public class AttributeService {
             boolean editable) {
     }
 
+    /** 一筆內容的修改。prefix 加在錯誤的欄位名稱之前；submitted 為 null 時不修改。 */
+    public record AttributeChange(String prefix, Map<Long, String> submitted, JsonNode current) {
+    }
+
     record CategoryRef(long id, String code, String name) {
     }
 
@@ -230,18 +234,33 @@ public class AttributeService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode merge(AttributeTarget target, Long categoryId, Map<Long, String> submitted, JsonNode current) {
-        locks.shared(Scope.ATTRIBUTE);
-        ObjectNode result = JsonNodeFactory.instance.objectNode();
-        current.propertyStream().forEach(e -> result.set(e.getKey(), e.getValue()));
-        if (submitted == null) {
-            return result;
+        List<FieldError> errors = new ArrayList<>();
+        JsonNode result = merge(target, categoryId, List.of(new AttributeChange("", submitted, current)), errors).get(0);
+        if (!errors.isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_attribute", errors.get(0).message(), errors);
         }
+        return result;
+    }
+
+    /** 與單筆的 merge 相同，用於 BOM 的各個子零件；錯誤加入 errors，由呼叫者決定如何處理。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<JsonNode> merge(AttributeTarget target, Long categoryId, List<AttributeChange> changes,
+            List<FieldError> errors) {
+        locks.shared(Scope.ATTRIBUTE);
         Map<Long, Attribute> applicable = mapper.findApplicable(target, categoryId).stream()
                 .collect(Collectors.toMap(Attribute::id, Function.identity()));
-        List<FieldError> errors = new ArrayList<>();
-        submitted.forEach((id, text) -> {
+        return changes.stream().map(c -> merge(applicable, c, errors)).toList();
+    }
+
+    private static JsonNode merge(Map<Long, Attribute> applicable, AttributeChange change, List<FieldError> errors) {
+        ObjectNode result = JsonNodeFactory.instance.objectNode();
+        change.current().propertyStream().forEach(e -> result.set(e.getKey(), e.getValue()));
+        if (change.submitted() == null) {
+            return result;
+        }
+        change.submitted().forEach((id, text) -> {
             Attribute a = applicable.get(id);
-            String field = "attributes." + id;
+            String field = change.prefix() + "attributes." + id;
             if (a == null) {
                 errors.add(new FieldError(field, "attribute_not_applicable", "這個屬性不存在、已停用或不適用於此分類"));
             } else if (text == null || text.isBlank()) {
@@ -253,9 +272,6 @@ public class AttributeService {
                 }
             }
         });
-        if (!errors.isEmpty()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_attribute", errors.get(0).message(), errors);
-        }
         return result;
     }
 

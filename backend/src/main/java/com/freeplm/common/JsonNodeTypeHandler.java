@@ -8,6 +8,7 @@ import java.sql.Types;
 import org.apache.ibatis.type.BaseTypeHandler;
 import org.apache.ibatis.type.JdbcType;
 import org.apache.ibatis.type.MappedTypes;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -15,7 +16,9 @@ import tools.jackson.databind.json.JsonMapper;
 @MappedTypes(JsonNode.class)
 public class JsonNodeTypeHandler extends BaseTypeHandler<JsonNode> {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 小數以 BigDecimal 讀取，避免用量失去精確度。 */
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     @Override
     public void setNonNullParameter(PreparedStatement ps, int i, JsonNode value, JdbcType jdbcType) throws SQLException {

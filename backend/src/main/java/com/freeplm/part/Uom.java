@@ -8,9 +8,17 @@ public record Uom(long id, String code, String name, int decimalPlaces, boolean 
 
     /** 用量須符合單位的小數位數；尾端的 0 不計。 */
     public void requireQuantity(String field, BigDecimal quantity) {
-        if (quantity.stripTrailingZeros().scale() > decimalPlaces) {
-            throw ApiException.invalid(field, "uom_precision",
-                    code + (decimalPlaces == 0 ? " 只接受整數" : " 最多 " + decimalPlaces + " 位小數"));
+        String problem = precisionProblem(code, decimalPlaces, quantity);
+        if (problem != null) {
+            throw ApiException.invalid(field, "uom_precision", problem);
         }
+    }
+
+    /** 小數位數過多時回傳說明，符合時為 null。 */
+    public static String precisionProblem(String code, int decimalPlaces, BigDecimal quantity) {
+        if (quantity.stripTrailingZeros().scale() <= decimalPlaces) {
+            return null;
+        }
+        return code + (decimalPlaces == 0 ? " 只接受整數" : " 最多 " + decimalPlaces + " 位小數");
     }
 }

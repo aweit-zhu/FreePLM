@@ -4,8 +4,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { Category, Option, Page, PartRow, PartScope, PartSource } from '@/api/types'
+import CheckoutCell from '@/components/CheckoutCell.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
+import { CHECKOUT_OPTIONS } from '@/components/versions'
 import { searchProducts } from '@/pages/products/kinds'
 import { useAuthStore } from '@/stores/auth'
 import { notifyError } from '@/utils/notify'
@@ -23,6 +25,8 @@ const filter = reactive({
   source: null as PartSource | null,
   scope: null as PartScope | null,
   state: null as string | null,
+  checkedOut: null as boolean | null,
+  includeShared: false,
 })
 const product = ref<Option | null>(null)
 const loading = ref(false)
@@ -42,6 +46,7 @@ const columns: QTableColumn<PartRow>[] = [
   { name: 'scope', label: '歸屬', field: (r) => (r.products ? `${r.products} 專用` : SCOPES[r.scope]), align: 'left' },
   { name: 'rev', label: '最新版次', field: 'rev', align: 'left' },
   { name: 'currentRev', label: '現行版次', field: (r) => r.currentRev ?? '—', align: 'left' },
+  { name: 'checkout', label: '出庫狀態', field: 'checkedOutByName', align: 'left' },
 ]
 
 let latest = 0
@@ -145,6 +150,25 @@ onMounted(async () => {
         :options="stateOptions"
         @update:model-value="load()"
       />
+      <q-select
+        v-model="filter.checkedOut"
+        class="col-6 col-sm-4 col-md-2"
+        dense
+        outlined
+        clearable
+        emit-value
+        map-options
+        label="出庫狀態"
+        :options="CHECKOUT_OPTIONS"
+        @update:model-value="load()"
+      />
+      <q-checkbox
+        v-if="product"
+        v-model="filter.includeShared"
+        class="col-12 col-sm-8 col-md-4"
+        label="一併列出 BOM 使用的共用零件"
+        @update:model-value="load()"
+      />
     </div>
     <q-table
       v-model:pagination="pagination"
@@ -172,7 +196,10 @@ onMounted(async () => {
           <state-badge class="q-ml-xs" :state="row.obsolete ? 'OBSOLETE' : row.state" />
         </q-td>
       </template>
+      <template #body-cell-checkout="{ row }">
+        <q-td><checkout-cell kind="PART" :row="row" @done="router.push(`/parts/${row.id}`)" /></q-td>
+      </template>
     </q-table>
   </q-card>
-  <part-dialog v-if="creating" :detail="null" @close="creating = false" @saved="router.push(`/parts/${$event}`)" />
+  <part-dialog v-if="creating" @close="creating = false" @saved="router.push(`/parts/${$event}`)" />
 </template>

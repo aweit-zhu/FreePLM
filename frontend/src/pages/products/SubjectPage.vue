@@ -10,6 +10,7 @@ import MessagePage from '@/pages/MessagePage.vue'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import ItemsPanel from './ItemsPanel.vue'
 import { type Kind, KINDS, RUN_STATES } from './kinds'
+import PartsPanel from './PartsPanel.vue'
 import PhasePanel from './PhasePanel.vue'
 import SubjectDialog from './SubjectDialog.vue'
 import TeamPanel from './TeamPanel.vue'
@@ -69,6 +70,7 @@ onMounted(load)
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="基本資料" />
         <q-tab v-if="kind === 'PRODUCT'" name="items" label="成品料號" />
+        <q-tab name="parts" label="零件" />
         <q-tab name="phase" label="階段" />
         <q-tab name="team" label="團隊" />
         <q-tab name="history" label="異動歷程" />
@@ -109,6 +111,7 @@ onMounted(load)
           </dl>
         </q-tab-panel>
         <q-tab-panel name="items"><items-panel :product-id="id" /></q-tab-panel>
+        <q-tab-panel name="parts"><parts-panel :id="id" :kind="kind" /></q-tab-panel>
         <q-tab-panel name="phase"><phase-panel :progress="detail.progress" /></q-tab-panel>
         <q-tab-panel name="team"><team-panel :id="id" :kind="kind" @changed="load" /></q-tab-panel>
         <q-tab-panel name="history"><audit-history :subject-type="kind" :subject-id="id" /></q-tab-panel>

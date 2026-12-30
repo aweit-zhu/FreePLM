@@ -7,6 +7,9 @@ spring:
   datasource:
     url: ${FREEPLM_DB_URL:jdbc:postgresql://127.0.0.1:${DB_PORT:15432}/freeplm}
     username: freeplm_app
+    hikari:
+      # 遞迴查詢的列數估計偏高，會觸發 JIT；編譯時間遠大於省下的時間
+      connection-init-sql: SET jit = off
     password: ${FREEPLM_DB_APP_PASSWORD}
   flyway:
     url: ${spring.datasource.url}

@@ -51,6 +51,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             props: (r) => ({ id: Number(r.params.id) }),
             meta: { title: '零件' },
           },
+          { path: 'boms', component: () => import('@/pages/boms/BomListPage.vue'), meta: { title: 'BOM' } },
+          {
+            path: 'boms/:id(\\d+)',
+            component: () => import('@/pages/boms/BomPage.vue'),
+            props: (r) => ({ id: Number(r.params.id) }),
+            meta: { title: 'BOM' },
+          },
           {
             path: 'settings/users',
             component: () => import('@/pages/settings/UsersPage.vue'),

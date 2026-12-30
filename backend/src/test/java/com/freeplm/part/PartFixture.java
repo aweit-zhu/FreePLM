@@ -14,7 +14,7 @@ import org.springframework.http.HttpMethod;
 import tools.jackson.databind.JsonNode;
 
 /** 零件測試共用的資料。名稱以 unique 產生且彼此不相似，避免觸發一料多號檢查。 */
-abstract class PartFixture extends IntegrationTest {
+public abstract class PartFixture extends IntegrationTest {
 
     protected ApiClient admin;
     protected ApiClient engineer;
@@ -90,10 +90,32 @@ abstract class PartFixture extends IntegrationTest {
         return created(engineer.post("/api/parts", body)).path("part").path("id").asLong();
     }
 
+    /** 出庫、修改並入庫。成功時回傳零件，失敗時回傳錯誤並取消出庫。 */
     protected ApiClient.Response update(ApiClient by, long id, Map<String, Object> body) {
+        String version = "/api/versions/PART/" + revisionId(id);
+        var checkout = by.post(version + "/checkout", null);
+        if (checkout.status() != 204) {
+            return checkout;
+        }
+        var saved = save(by, id, body);
+        var checkin = saved.status() == 200 ? by.post(version + "/checkin", Map.of()) : saved;
+        if (checkin.status() == 200) {
+            return by.get("/api/parts/" + id);
+        }
+        assertThat(by.post(version + "/cancel", null).status()).isEqualTo(204);
+        return checkin;
+    }
+
+    /** 只儲存工作副本。body 沒有 version 時使用目前的值。 */
+    protected ApiClient.Response save(ApiClient by, long id, Map<String, Object> body) {
         Map<String, Object> withVersion = new HashMap<>(body);
-        withVersion.putIfAbsent("version", detail(id).path("part").path("version").asInt());
-        return by.put("/api/parts/" + id, withVersion);
+        withVersion.putIfAbsent("version", by.get("/api/parts/" + id).body().path("checkout").path("version").asInt(0));
+        return by.put("/api/parts/" + id + "/working-copy", withVersion);
+    }
+
+    /** 最新版次。 */
+    protected long revisionId(long partId) {
+        return detail(partId).path("revisions").path(0).path("id").asLong();
     }
 
     protected ApiClient.Response delete(ApiClient by, String uri) {

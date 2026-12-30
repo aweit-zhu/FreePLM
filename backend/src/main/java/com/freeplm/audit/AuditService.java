@@ -37,6 +37,12 @@ public class AuditService {
 
     /** 只記錄有變動的欄位；完全沒有變動時不寫入。 */
     public void recordUpdate(Long actorId, Target target, Map<String, ?> before, Map<String, ?> after) {
+        recordChange(actorId, AuditAction.UPDATE, target, before, after, null);
+    }
+
+    /** 與 {@link #recordUpdate} 相同，但可指定動作與原因。 */
+    public void recordChange(Long actorId, AuditAction action, Target target, Map<String, ?> before,
+            Map<String, ?> after, String reason) {
         Map<String, Object> oldValues = new LinkedHashMap<>();
         Map<String, Object> newValues = new LinkedHashMap<>();
         after.forEach((field, value) -> {
@@ -46,7 +52,7 @@ public class AuditService {
             }
         });
         if (!newValues.isEmpty()) {
-            record(actorId, AuditAction.UPDATE, target, oldValues, newValues, null);
+            record(actorId, action, target, oldValues, newValues, reason);
         }
     }
 

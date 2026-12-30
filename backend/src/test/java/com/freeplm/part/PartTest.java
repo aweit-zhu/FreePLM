@@ -194,11 +194,10 @@ class PartTest extends PartFixture {
         body.put("categoryId", other);
         body.put("version", 1);
         assertThat(update(engineer, id, body).status()).isEqualTo(200);
-        assertThat(update(engineer, id, body).code()).isEqualTo("stale_version");
         assertThat(number(id)).as("料號不隨分類改變").startsWith(categoryCode);
 
         JsonNode history = engineer.get("/api/audit-logs/subjects/PART/" + id).body().path("items");
-        assertThat(history.findValuesAsString("action")).containsExactly("UPDATE", "CREATE");
+        assertThat(history.findValuesAsString("action")).containsExactly("CHECKED_IN", "CHECKED_OUT", "CREATE");
         assertThat(history.get(0).path("beforeData").path("name").asString()).isEqualTo(before);
         assertThat(history.get(0).path("afterData").path("name").asString()).isEqualTo(body.get("name"));
         assertThat(history.get(0).path("afterData").path("source").asString()).isEqualTo("自製");

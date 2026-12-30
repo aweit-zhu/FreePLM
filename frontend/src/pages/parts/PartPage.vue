@@ -6,12 +6,18 @@ import { ApiError, api } from '@/api/client'
 import type { PartDetail } from '@/api/types'
 import AttributeValues from '@/components/AttributeValues.vue'
 import AuditHistory from '@/components/AuditHistory.vue'
+import CheckoutBar from '@/components/CheckoutBar.vue'
+import IterationPanel from '@/components/IterationPanel.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import MessagePage from '@/pages/MessagePage.vue'
+import StructurePanel from '@/pages/boms/StructurePanel.vue'
+import WhereUsedPanel from '@/pages/boms/WhereUsedPanel.vue'
 import { formatTime } from '@/utils/audit'
+import { useAutosave } from '@/utils/autosave'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import DuplicatePanel from './DuplicatePanel.vue'
-import PartDialog from './PartDialog.vue'
+import PartComparePanel from './PartComparePanel.vue'
+import PartEditor from './PartEditor.vue'
 import ScopeDialog from './ScopeDialog.vue'
 import StateBadge from './StateBadge.vue'
 import { SCOPES, SOURCES, isReleased, revisionLabel } from './parts'
@@ -22,30 +28,71 @@ const router = useRouter()
 const detail = ref<PartDetail | null>(null)
 const missing = ref(false)
 const tab = ref('info')
-const dialog = ref<'edit' | 'scope' | null>(null)
+const changingScope = ref(false)
+const busy = ref(false)
 const revisionId = ref<number | null>(null)
 /** 預設顯示最新版次，可由版次歷程切換。 */
 const revision = computed(() => detail.value?.revisions.find((r) => r.id === revisionId.value) ?? detail.value?.revisions[0])
 
+let version = 0
+/** 每次載入後重建編輯畫面與歷程，避免沿用舊內容。 */
+const loaded = ref(0)
+
+const autosave = useAutosave<Record<string, unknown>>(async (body) => {
+  const saved = await api.put<{ version: number }>(`/parts/${props.id}/working-copy`, { ...body, version })
+  version = saved.version
+})
+const { errors, label: saveLabel } = autosave
+const editing = computed(() => !!detail.value?.checkout.mine && revision.value?.id === detail.value.revisions[0]!.id)
+
 async function load() {
   try {
-    detail.value = await api.get<PartDetail>(`/parts/${props.id}`)
+    const found = await api.get<PartDetail>(`/parts/${props.id}`)
+    autosave.reset()
+    version = found.checkout.version ?? 0
+    detail.value = found
+    loaded.value++
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) missing.value = true
     else notifyError(e)
   }
 }
 
-function show(id: number) {
+/** 切換版次會關閉編輯畫面，因此先儲存並重新載入。 */
+async function show(id: number | null) {
+  if (editing.value && !(await autosave.flush())) {
+    notifyError(new Error('還有內容未儲存，請先修正畫面上標示的欄位'))
+    return
+  }
+  if (detail.value?.checkout.mine) await load()
   revisionId.value = id
   tab.value = 'info'
+}
+
+function restored() {
+  revisionId.value = null
+  tab.value = 'info'
+  void load()
+}
+
+async function createBom() {
+  busy.value = true
+  try {
+    const { bom } = await api.post<{ bom: { id: number } }>(`/parts/${props.id}/bom`)
+    notifySuccess('已建立 BOM A.1')
+    await router.push(`/boms/${bom.id}`)
+  } catch (e) {
+    notifyError(e)
+  } finally {
+    busy.value = false
+  }
 }
 
 function remove() {
   const part = detail.value!.part
   $q.dialog({
     title: '刪除零件',
-    message: `${part.partNumber} 刪除後無法復原。已被引用的零件不能刪除。`,
+    message: `${part.partNumber} ${detail.value!.bomId ? '與它的 BOM ' : ''}刪除後無法復原。已被引用的零件不能刪除。`,
     cancel: { flat: true, label: '取消' },
     ok: { label: '刪除', color: 'negative' },
   }).onOk(async () => {
@@ -68,26 +115,43 @@ onMounted(load)
     <router-link to="/parts" class="text-body2">← 零件清單</router-link>
     <page-header class="q-mt-xs" :title="`${detail.part.partNumber} ${revision.name}`">
       <div class="q-gutter-x-sm">
-        <q-btn v-if="detail.canEdit" color="primary" icon="edit" label="編輯" @click="dialog = 'edit'" />
-        <q-btn v-if="detail.canChangeScope" outline color="primary" label="變更歸屬" @click="dialog = 'scope'" />
+        <q-btn v-if="detail.canChangeScope" outline color="primary" label="變更歸屬" @click="changingScope = true" />
         <q-btn v-if="detail.canDelete" flat color="negative" label="刪除" @click="remove" />
       </div>
     </page-header>
+    <checkout-bar
+      kind="PART"
+      :revision-id="detail.revisions[0]!.id"
+      :checkout="detail.checkout"
+      :save-label="saveLabel"
+      :before-checkin="autosave.flush"
+      @changed="load"
+    />
     <q-card flat bordered>
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="基本資料" />
+        <q-tab v-if="detail.bomId || revision.source === 'MAKE'" name="bom" label="BOM" />
+        <q-tab name="used" label="用在哪裡" />
         <q-tab name="revisions" label="版次歷程" />
         <q-tab name="duplicates" label="相似零件" />
         <q-tab name="history" label="異動歷程" />
       </q-tabs>
       <q-separator />
-      <q-tab-panels v-model="tab" animated>
+      <q-tab-panels v-model="tab" animated keep-alive>
         <q-tab-panel name="info">
           <q-banner v-if="revision.id !== detail.revisions[0]!.id" rounded class="bg-blue-1 q-mb-md">
             目前顯示 {{ revisionLabel(revision) }} 版。
-            <template #action><q-btn flat color="primary" label="回到最新版次" @click="revisionId = null" /></template>
+            <template #action><q-btn flat color="primary" label="回到最新版次" @click="show(null)" /></template>
           </q-banner>
-          <dl class="fields">
+          <part-editor
+            v-if="editing"
+            :key="loaded"
+            :detail="detail"
+            :content="detail.checkout.workingCopy!"
+            :errors="errors"
+            @change="autosave.change"
+          />
+          <dl v-else class="fields">
             <dt>版次</dt>
             <dd>
               <span class="text-weight-medium">{{ revisionLabel(revision) }}</span>
@@ -118,6 +182,17 @@ onMounted(load)
             <attribute-values :fields="detail.attributes" :values="revision.attributes" :editing="!isReleased(revision)" />
           </dl>
         </q-tab-panel>
+        <q-tab-panel name="bom">
+          <template v-if="detail.bomId">
+            <q-btn class="q-mb-md" outline color="primary" label="開啟 BOM" :to="`/boms/${detail.bomId}`" />
+            <structure-panel :key="loaded" :part-id="id" />
+          </template>
+          <template v-else>
+            <p>這個零件還沒有 BOM。建立後會產生在庫的 A.1，零件版次不變。</p>
+            <q-btn v-if="detail.canCreateBom" color="primary" icon="add" label="建立 BOM" :loading="busy" @click="createBom" />
+          </template>
+        </q-tab-panel>
+        <q-tab-panel name="used"><where-used-panel :key="loaded" :part-id="id" /></q-tab-panel>
         <q-tab-panel name="revisions">
           <q-markup-table flat bordered wrap-cells>
             <thead>
@@ -148,12 +223,24 @@ onMounted(load)
               </tr>
             </tbody>
           </q-markup-table>
+          <template v-if="detail.revisions.length > 1">
+            <h3 class="text-subtitle1 text-weight-medium q-mt-lg q-mb-sm">比較版次</h3>
+            <part-compare-panel :key="loaded" :part-id="id" :revisions="detail.revisions" />
+          </template>
+          <h3 class="text-subtitle1 text-weight-medium q-mt-lg q-mb-sm">小版本</h3>
+          <iteration-panel
+            :key="loaded"
+            kind="PART"
+            :subject-id="id"
+            :revision-id="detail.revisions[0]!.id"
+            :editing="detail.checkout.mine"
+            @restored="restored"
+          />
         </q-tab-panel>
-        <q-tab-panel name="duplicates"><duplicate-panel :part-id="id" :can-edit="detail.canEdit" /></q-tab-panel>
-        <q-tab-panel name="history"><audit-history subject-type="PART" :subject-id="id" /></q-tab-panel>
+        <q-tab-panel name="duplicates"><duplicate-panel :key="loaded" :part-id="id" :can-edit="detail.canEdit" /></q-tab-panel>
+        <q-tab-panel name="history"><audit-history :key="loaded" subject-type="PART" :subject-id="id" /></q-tab-panel>
       </q-tab-panels>
     </q-card>
-    <part-dialog v-if="dialog === 'edit'" :detail="detail" @close="dialog = null" @saved="load" />
-    <scope-dialog v-if="dialog === 'scope'" :detail="detail" @close="dialog = null" @saved="load" />
+    <scope-dialog v-if="changingScope" :detail="detail" @close="changingScope = false" @saved="load" />
   </template>
 </template>

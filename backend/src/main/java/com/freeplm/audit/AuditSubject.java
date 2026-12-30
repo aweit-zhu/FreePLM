@@ -11,7 +11,8 @@ public enum AuditSubject {
     PRODUCT(true, "code", "name", "description", "phase", "member", "teamRole", "items"),
     PROJECT(true, "code", "name", "startDate", "endDate", "phase", "products", "member", "teamRole"),
     PART(true, "partNumber", "name", "specification", "category", "uom", "source", "scope", "products", "attributes",
-            "similarPart", "grantedTo"),
+            "similarPart", "grantedTo", "version", "checkedOutBy"),
+    BOM(true, "partNumber", "description", "baseQuantity", "attributes", "lines", "version", "checkedOutBy"),
     PART_CATEGORY(false, "code", "name", "parent", "active"),
     UOM(false, "code", "name", "decimalPlaces", "active"),
     CUSTOM_ATTRIBUTE(false, "target", "name", "dataType", "options", "required", "categories", "active", "order");

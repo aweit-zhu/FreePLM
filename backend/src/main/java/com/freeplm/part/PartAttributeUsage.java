@@ -5,7 +5,7 @@ import com.freeplm.attribute.AttributeUsage;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/** 零件版次所存的自訂屬性內容。 */
+/** 零件的自訂屬性內容，包含小版本與尚未入庫的修改。 */
 @Component
 class PartAttributeUsage implements AttributeUsage {
 

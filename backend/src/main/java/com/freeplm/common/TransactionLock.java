@@ -18,6 +18,8 @@ public class TransactionLock {
         CATEGORY_TREE,
         /** 料號與一料多號檢查。 */
         PART_IDENTITY,
+        /** BOM 的循環與歸屬檢查；BOM 入庫、零件入庫、歸屬變更與發行時取得。 */
+        BOM_STRUCTURE,
         /** 自訂屬性的定義；寫入屬性內容時共用，修改定義時獨占。 */
         ATTRIBUTE
     }

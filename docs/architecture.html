@@ -652,7 +652,7 @@ const db=[
 ['bom','BOM 主檔，一個零件一份','part_id|bigint|FK → part，唯一\nobsolete_from|date|停用日\nobsolete_form_id|bigint|FK → form'],
 ['custom_attribute','零件、BOM 與文件的自訂屬性','target|varchar(10)|套用到零件、整份 BOM、子零件或文件\nlabel|varchar(100)|顯示名稱，同一套用對象內不可重複\ndata_type|varchar(20)|文字、數字、日期、選單；使用後不能修改\noptions|jsonb|選單項目\nis_required|boolean|送簽時是否必填\nis_active|boolean|停用後不再顯示於編輯畫面，既有值保留\nsort_order|int|顯示順序'],
 ['custom_attribute_category','零件屬性的適用分類','attribute_id|bigint|FK → custom_attribute\ncategory_id|bigint|FK → part_category；沒有資料表示全部適用'],
-['bom_revision','BOM 版次','bom_id|bigint|FK → bom\nrev|varchar(3)|與 bom_id 組合唯一，獨立於零件版次\nrev_seq|int|版次排序用\niteration_no|int|目前小版本，入庫後加 1\nstatus|varchar(12)|與零件版次相同\ndescription|varchar(500)|BOM 說明\nbase_quantity|numeric(18,6)|基準數量，預設 1；明細用量可做出的成品數\nattributes|jsonb|自訂屬性的值，儲存時依 custom_attribute 檢查\neffective_from|date|生效日\nreleased_form_id|bigint|FK → form，發行單據\nchange_note|text|變更說明'],
+['bom_revision','BOM 版次','bom_id|bigint|FK → bom\nrev|varchar(3)|與 bom_id 組合唯一，獨立於零件版次\nrev_seq|int|版次排序用\niteration_no|int|目前小版本，入庫後加 1\nstatus|varchar(12)|與零件版次相同\ndescription|varchar(500)|BOM 說明\nbase_quantity|int|基準數量，大於 0 的整數，預設 1；明細用量可做出的成品數\nattributes|jsonb|自訂屬性的值，儲存時依 custom_attribute 檢查\neffective_from|date|生效日\nreleased_form_id|bigint|FK → form，發行單據\nchange_note|text|變更說明'],
 ['bom_line','BOM 明細','bom_revision_id|bigint|FK → bom_revision\nline_no|int|項次，同一版次內唯一\nchild_part_id|bigint|FK → part，同一版次內唯一\nquantity|numeric(18,6)|用量，必須大於 0；累計用量會除以基準數量\nreference_designator|text|位號，例如 R1、R2\nattributes|jsonb|此子零件的自訂屬性，例如損耗率\nremark|text|備註'],
 ['bom_substitute','替代料','bom_line_id|bigint|FK → bom_line\nsubstitute_part_id|bigint|FK → part，不可與主料相同\npriority|int|優先順序，同一明細內唯一\nquantity|numeric(18,6)|替代用量，必須大於 0'],
 ['duplicate_waiver','重複料號的理由與放行','part_id|bigint|FK → part；放行後尚未建立零件時為空\nsimilar_part_id|bigint|FK → part，相同或相似的零件\nmatch_kind|varchar(12)|完全相同、相似\nreason|varchar(500)|理由\ngranted_to|bigint|FK → app_user，被放行可以建立的人\napproved_by|bigint|FK → app_user，完全相同時的放行者'],
@@ -667,7 +667,7 @@ const db=[
 ['team_role','團隊角色','code|varchar(30)|代碼，唯一\nlabel|varchar(50)|顯示名稱\ncan_edit|boolean|是否可編輯專用資料\ncan_manage|boolean|是否可維護成員與送審查\nactive|boolean|是否啟用'],
 ['team_member','團隊成員','product_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nuser_id|bigint|FK → app_user\nteam_role_id|bigint|FK → team_role\njoined_on|date|加入日期\nleft_on|date|離開日期，空值為仍在團隊']]],
 ['版本與出入庫',[
-['checkout','目前出庫中的資料','part_revision_id|bigint|FK → part_revision，唯一\nbom_revision_id|bigint|FK → bom_revision，唯一\ndocument_revision_id|bigint|FK → document_revision，唯一；三者恰填一個\nchecked_out_by|bigint|FK → app_user，出庫者\nchecked_out_at|timestamptz|出庫時間\nbase_iteration_no|int|出庫時的小版本\nworking_copy|jsonb|尚未入庫的修改，入庫或取消後刪除'],
+['checkout','目前出庫中的資料','part_revision_id|bigint|FK → part_revision，唯一\nbom_revision_id|bigint|FK → bom_revision，唯一\ndocument_revision_id|bigint|FK → document_revision，唯一；三者恰填一個\nchecked_out_by|bigint|FK → app_user，出庫者\nchecked_out_at|timestamptz|出庫時間\nbase_iteration_no|int|出庫時的小版本\nworking_copy|jsonb|尚未入庫的修改，入庫或取消後刪除\nversion|int|樂觀鎖，避免同一人在兩個視窗互相覆寫'],
 ['revision_iteration','小版本歷程','part_revision_id|bigint|FK → part_revision\nbom_revision_id|bigint|FK → bom_revision\ndocument_revision_id|bigint|FK → document_revision；三者恰填一個\niteration_no|int|小版本，同一版次內唯一\nsnapshot|jsonb|該次入庫的完整內容，例如 BOM 明細或檔案清單\nnote|text|入庫說明\nis_released|boolean|是否為發行時的小版本']]],
 ['文件與檔案',[
 ['document','文件主檔','document_number|varchar(40)|文件編號，唯一\ntype|varchar(20)|圖面、規格書、測試報告、其他\nobsolete_from|date|停用日\nobsolete_form_id|bigint|FK → form'],

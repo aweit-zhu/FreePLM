@@ -53,6 +53,10 @@ class PartController {
             @Size(max = 5000) String specification, @NotNull PartSource source, Map<Long, String> attributes) {
     }
 
+    /** version 為工作副本的版本，下次儲存時帶回。 */
+    record WorkingCopy(int version) {
+    }
+
     record UpdatePart(@NotNull Long categoryId, @NotNull Long uomId, @NotNull PartScope scope,
             @NoNullElements Set<Long> productIds, @NotBlank @Size(max = 200) String name,
             @Size(max = 5000) String specification, @NotNull PartSource source, Map<Long, String> attributes,
@@ -104,10 +108,11 @@ class PartController {
                 r.name(), r.specification(), r.source(), r.attributes()), me);
     }
 
-    @PutMapping("/parts/{id}")
-    PartDetail update(@PathVariable long id, @Valid @RequestBody UpdatePart r, @AuthenticationPrincipal CurrentUser me) {
-        return service.update(id, new PartContent(r.categoryId(), r.uomId(), r.scope(), r.productIds(), r.name(),
-                r.specification(), r.source(), r.attributes()), r.version(), me);
+    /** 儲存出庫中的修改，尚未入庫。 */
+    @PutMapping("/parts/{id}/working-copy")
+    WorkingCopy update(@PathVariable long id, @Valid @RequestBody UpdatePart r, @AuthenticationPrincipal CurrentUser me) {
+        return new WorkingCopy(service.saveWorkingCopy(id, new PartContent(r.categoryId(), r.uomId(), r.scope(),
+                r.productIds(), r.name(), r.specification(), r.source(), r.attributes()), r.version(), me));
     }
 
     @DeleteMapping("/parts/{id}")

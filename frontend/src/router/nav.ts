@@ -16,6 +16,7 @@ export const NAV: NavItem[] = [
       { label: '產品', icon: 'inventory_2', to: '/products' },
       { label: '專案', icon: 'event_note', to: '/projects' },
       { label: '零件', icon: 'settings_input_component', to: '/parts' },
+      { label: 'BOM', icon: 'account_tree', to: '/boms' },
     ],
   },
   {

@@ -3,10 +3,14 @@ package com.freeplm.part;
 import com.freeplm.part.PartService.PartContent;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Options.FlushCachePolicy;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -53,12 +57,27 @@ interface PartMapper {
     /** 清單的一列，內容取自最新版次；currentRev 為今天的現行版次。 */
     record PartRow(long id, String partNumber, String name, String specification, String categoryName, String uomCode,
             PartSource source, PartScope scope, String products, String rev, int iterationNo, RevisionState state,
-            String currentRev, boolean obsolete, LocalDate obsoleteFrom) {
+            String currentRev, boolean obsolete, LocalDate obsoleteFrom, long revisionId, Long checkedOutBy,
+            String checkedOutByName) {
     }
 
-    /** 皆可省略。state 為 OBSOLETE 時查詢已停用的零件，其他狀態不含已停用。 */
+    record HeadRow(long partId, String partNumber, String rev, int iterationNo, String status) {
+    }
+
+    record DataRow(long categoryId, long uomId, PartScope scope, String name, String specification, PartSource source,
+            JsonNode attributes) {
+
+        PartData with(Set<Long> productIds) {
+            return new PartData(categoryId, uomId, scope, List.copyOf(productIds), name, specification, source, attributes);
+        }
+    }
+
+    /**
+     * 皆可省略。state 為 OBSOLETE 時查詢已停用的零件，其他狀態不含已停用。
+     * includeShared 搭配 productId 或 projectId，一併列出這些產品的 BOM 使用的共用零件。
+     */
     record PartFilter(String keyword, Long categoryId, PartSource source, PartScope scope, Long productId,
-            String state) {
+            Long projectId, Boolean includeShared, Boolean checkedOut, String state) {
     }
 
     String PART = """
@@ -91,8 +110,20 @@ interface PartMapper {
                     UNION SELECT s.id FROM part_category s JOIN down ON s.parent_id = down.id) SELECT id FROM down)
               </if>
               <if test="f.scope != null">AND p.scope = #{f.scope}</if>
-              <if test="f.productId != null">
-                AND EXISTS (SELECT 1 FROM part_product x WHERE x.part_id = p.id AND x.product_id = #{f.productId})
+              <if test="f.productId != null or f.projectId != null">
+                AND p.id IN (WITH RECURSIVE used AS (
+                    SELECT part_id FROM part_product WHERE
+                      <if test="f.productId != null">product_id = #{f.productId}</if>
+                      <if test="f.productId == null">
+                        product_id IN (SELECT product_id FROM project_product WHERE project_id = #{f.projectId})
+                      </if>
+                    <if test="f.includeShared == true">
+                      UNION SELECT l.part_id FROM used JOIN active_bom_link(#{today}) l ON l.parent_part_id = used.part_id
+                    </if>) SELECT part_id FROM used)
+              </if>
+              <if test="f.checkedOut != null">
+                AND <if test="!f.checkedOut">NOT</if> EXISTS (SELECT 1 FROM checkout o
+                    JOIN part_revision x ON x.id = o.part_revision_id WHERE x.part_id = p.id)
               </if>
               <if test="f.state == 'OBSOLETE'">AND #{today} >= p.obsolete_from</if>
               <if test="f.state != null and f.state != 'OBSOLETE'">
@@ -117,7 +148,8 @@ interface PartMapper {
     long count(@Param("f") PartFilter filter, @Param("today") LocalDate today);
 
     @Select("<script>" + """
-            SELECT q.*, r.name, r.specification, r.source, r.rev, r.iteration_no,
+            SELECT q.*, r.name, r.specification, r.source, r.rev, r.iteration_no, r.id AS revision_id,
+                   o.checked_out_by, u.display_name AS checked_out_by_name,
             """ + STATE + """
              AS state,
                    (SELECT x.rev FROM part_revision x WHERE x.part_id = q.id AND x.status = 'RELEASED'
@@ -129,6 +161,7 @@ interface PartMapper {
             """ + LIST + """
                   ORDER BY p.part_number LIMIT #{limit} OFFSET #{offset}) q
             JOIN LATERAL (SELECT * FROM part_revision WHERE part_id = q.id ORDER BY rev_seq DESC LIMIT 1) r ON true
+            LEFT JOIN checkout o ON o.part_revision_id = r.id LEFT JOIN app_user u ON u.id = o.checked_out_by
             ORDER BY q.part_number
             </script>
             """)
@@ -140,7 +173,35 @@ interface PartMapper {
 
     /** 同一零件的修改、歸屬變更與成品指定依序執行。 */
     @Select("SELECT id FROM part WHERE id = #{id} FOR UPDATE")
+    @Options(flushCache = FlushCachePolicy.TRUE)
     Long lockPart(@Param("id") long id);
+
+    @Select("SELECT id FROM part WHERE id = (SELECT part_id FROM part_revision WHERE id = #{revisionId}) FOR UPDATE")
+    @Options(flushCache = FlushCachePolicy.TRUE)
+    Long lockPartOfRevision(@Param("revisionId") long revisionId);
+
+    @Select("""
+            SELECT p.id AS part_id, p.part_number, r.rev, r.iteration_no, r.status
+            FROM part_revision r JOIN part p ON p.id = r.part_id WHERE r.id = #{revisionId}
+            """)
+    HeadRow findHead(@Param("revisionId") long revisionId);
+
+    @Select("""
+            SELECT p.category_id, p.uom_id, p.scope, r.name, r.specification, r.source, r.attributes
+            FROM part_revision r JOIN part p ON p.id = r.part_id WHERE r.id = #{revisionId}
+            """)
+    DataRow findData(@Param("revisionId") long revisionId);
+
+    @Select("SELECT EXISTS (SELECT 1 FROM part_revision WHERE part_id = #{partId} AND status = 'RELEASED')")
+    boolean everReleased(@Param("partId") long partId);
+
+    @Select("""
+            <script>
+            SELECT code FROM product WHERE id IN
+            <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach> ORDER BY code
+            </script>
+            """)
+    List<String> findProductCodes(@Param("ids") Collection<Long> ids);
 
     @Select(REVISION + "WHERE r.part_id = #{partId} ORDER BY r.rev_seq DESC")
     List<Revision> findRevisions(@Param("partId") long partId, @Param("today") LocalDate today);
@@ -163,28 +224,28 @@ interface PartMapper {
     long insertPart(@Param("partNumber") String partNumber, @Param("c") PartContent content,
             @Param("actorId") long actorId);
 
-    @Insert("""
+    @Select(affectData = true, value = """
             INSERT INTO part_revision (part_id, rev, rev_seq, name, specification, source, attributes, created_by, updated_by)
             VALUES (#{partId}, 'A', 1, #{c.name}, #{c.specification}, #{c.source}, #{attributes}, #{actorId}, #{actorId})
+            RETURNING id
             """)
-    void insertFirstRevision(@Param("partId") long partId, @Param("c") PartContent content,
+    long insertFirstRevision(@Param("partId") long partId, @Param("c") PartContent content,
             @Param("attributes") JsonNode attributes, @Param("actorId") long actorId);
 
     @Update("""
             UPDATE part SET category_id = #{c.categoryId}, uom_id = #{c.uomId}, scope = #{c.scope}, updated_at = now(),
                    updated_by = #{actorId}, version = version + 1
-            WHERE id = #{id} AND version = #{version}
+            WHERE id = #{id}
             """)
-    int updatePart(@Param("id") long id, @Param("c") PartContent content, @Param("version") int version,
-            @Param("actorId") long actorId);
+    int updatePart(@Param("id") long id, @Param("c") PartData data, @Param("actorId") long actorId);
 
     @Update("""
             UPDATE part_revision SET name = #{c.name}, specification = #{c.specification}, source = #{c.source},
-                   attributes = #{attributes}, updated_at = now(), updated_by = #{actorId}
+                   attributes = #{c.attributes}, iteration_no = iteration_no + 1, updated_at = now(),
+                   updated_by = #{actorId}
             WHERE id = #{id} AND status = 'DRAFT'
             """)
-    int updateRevision(@Param("id") long id, @Param("c") PartContent content, @Param("attributes") JsonNode attributes,
-            @Param("actorId") long actorId);
+    int updateRevision(@Param("id") long id, @Param("c") PartData data, @Param("actorId") long actorId);
 
     @Update("""
             UPDATE part SET scope = #{scope}, updated_at = now(), updated_by = #{actorId}, version = version + 1
@@ -237,9 +298,15 @@ interface PartMapper {
 
     // ---- 自訂屬性的使用情形 ----
 
-    @Select("SELECT DISTINCT attributes ->> #{key} FROM part_revision WHERE attributes ->> #{key} IS NOT NULL")
+    String STORED_ATTRIBUTES = """
+            (SELECT attributes FROM part_revision
+             UNION ALL SELECT snapshot -> 'attributes' FROM revision_iteration WHERE part_revision_id IS NOT NULL
+             UNION ALL SELECT working_copy -> 'attributes' FROM checkout WHERE part_revision_id IS NOT NULL) s
+            """;
+
+    @Select("SELECT DISTINCT attributes ->> #{key} FROM " + STORED_ATTRIBUTES + " WHERE attributes ->> #{key} IS NOT NULL")
     List<String> findAttributeValues(@Param("key") String key);
 
-    @Select("SELECT DISTINCT k::bigint FROM part_revision, jsonb_object_keys(attributes) k")
+    @Select("SELECT DISTINCT k::bigint FROM " + STORED_ATTRIBUTES + ", jsonb_object_keys(attributes) k")
     List<Long> findUsedAttributes();
 }
