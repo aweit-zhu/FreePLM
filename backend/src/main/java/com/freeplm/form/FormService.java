@@ -153,13 +153,21 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
 
     @Transactional
     public FormDetail create(long typeId, FormInput input, CurrentUser me) {
-        return get(insert(typeId, input, me), me);
+        return get(insert(types.requireCreatable(typeId, me), input, me), me);
     }
 
     @Override
     @Transactional
     public long create(String typeCode, String title, TeamSubject team, Map<String, String> attributes, CurrentUser me) {
-        return insert(types.idOf(typeCode), new FormInput(title, team.productId(), team.projectId(), attributes), me);
+        return insert(types.requireCreatable(types.idOf(typeCode), me),
+                new FormInput(title, team.productId(), team.projectId(), attributes), me);
+    }
+
+    @Override
+    @Transactional
+    public long createForTeam(String typeCode, String title, TeamSubject team, CurrentUser me) {
+        return insert(types.requireAvailable(types.idOf(typeCode)),
+                new FormInput(title, team.productId(), team.projectId(), Map.of()), me);
     }
 
     @Override
@@ -179,14 +187,13 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
         return denied(typeCode, me) == null ? types.idOf(typeCode) : null;
     }
 
-    private long insert(long typeId, FormInput input, CurrentUser me) {
-        TypeRow type = types.requireCreatable(typeId, me);
+    private long insert(TypeRow type, FormInput input, CurrentUser me) {
         FormConfig config = types.config(type.activeVersionId());
         List<FieldError> errors = new ArrayList<>();
         TeamSubject team = team(input, null, errors);
         ObjectNode values = attributes.merge(config, input.attributes(), JsonNodeFactory.instance.objectNode(), errors);
         requireValid(errors);
-        String number = nextNumber(typeId, config, BusinessDate.today());
+        String number = nextNumber(type.id(), config, BusinessDate.today());
         long id = mapper.insert(number, type.activeVersionId(), input.title().strip(), config.initialState().code(), team,
                 FormContents.stored(config, values), me.id());
         contents.saveLocked(id, type.code(), config, values);
@@ -287,7 +294,9 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
             throw ApiException.invalid("userId", "same_owner", person.displayName() + " 已經是申請人");
         }
         String permission = types.createPermission(form.typeId());
-        if (permission == null || !holders.holds(userId, permission)) {
+        boolean allowed = permission != null ? holders.holds(userId, permission)
+                : contents.extension(form.typeCode()).map(e -> e.allowsOwner(id, userId)).orElse(false);
+        if (!allowed) {
             throw ApiException.invalid("userId", "permission_required", person.displayName() + " 沒有建立這種單據的權限");
         }
         approvals.checkTransfer(id, userId);

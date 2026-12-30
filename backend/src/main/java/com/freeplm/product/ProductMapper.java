@@ -6,6 +6,8 @@ import java.util.List;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Options.FlushCachePolicy;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -18,7 +20,7 @@ interface ProductMapper {
             boolean requiresEc, String managers, int version) {
     }
 
-    record Project(long id, String code, String name, LocalDate startDate, LocalDate endDate, String runState,
+    record Project(long id, String code, String name, LocalDate startDate, LocalDate endDate, RunState runState,
             long phaseId, String phaseLabel, String managers, int version) {
     }
 
@@ -123,6 +125,25 @@ interface ProductMapper {
             """)
     int updateProject(@Param("id") long id, @Param("name") String name, @Param("start") LocalDate start,
             @Param("end") LocalDate end, @Param("version") int version, @Param("actorId") long actorId);
+
+    /** 與建立單據時的檢查互斥，避免取消的同時開立新單據。 */
+    @Options(flushCache = FlushCachePolicy.TRUE)
+    @Select("SELECT id FROM project WHERE id = #{id} FOR UPDATE")
+    Long lockProject(@Param("id") long id);
+
+    @Update("""
+            UPDATE project SET run_state = #{state}, updated_at = now(), updated_by = #{actorId}, version = version + 1
+            WHERE id = #{id}
+            """)
+    void updateRunState(@Param("id") long id, @Param("state") RunState state, @Param("actorId") long actorId);
+
+    /** 專案負責且尚未結束的單據。 */
+    @Select("""
+            SELECT f.form_number || ' ' || f.title || '（' || s.label || '）' FROM form f
+            JOIN form_state s ON s.type_version_id = f.type_version_id AND s.state_code = f.state_code
+            WHERE f.project_id = #{projectId} AND s.category NOT IN ('COMPLETED', 'TERMINATED') ORDER BY f.id
+            """)
+    List<String> findOpenForms(@Param("projectId") long projectId);
 
     @Select("""
             <script>

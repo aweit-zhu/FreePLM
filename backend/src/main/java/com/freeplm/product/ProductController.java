@@ -56,6 +56,9 @@ class ProductController {
             @NotNull Integer version) {
     }
 
+    record ChangeRunState(@NotNull RunState state, @NotBlank @Size(max = 500) String reason) {
+    }
+
     private final ProductService service;
 
     ProductController(ProductService service) {
@@ -116,5 +119,12 @@ class ProductController {
             @AuthenticationPrincipal CurrentUser me) {
         return service.updateProject(id, r.name(), r.startDate(), r.endDate(), r.productIds(), r.phaseId(), r.version(),
                 me);
+    }
+
+    /** 暫停（PAUSED）、恢復（ACTIVE）或取消（CANCELLED）專案。 */
+    @PostMapping("/projects/{id}/run-state")
+    ProjectDetail changeRunState(@PathVariable long id, @Valid @RequestBody ChangeRunState r,
+            @AuthenticationPrincipal CurrentUser me) {
+        return service.changeRunState(id, r.state(), r.reason(), me);
     }
 }

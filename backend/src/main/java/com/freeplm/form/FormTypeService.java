@@ -80,12 +80,17 @@ class FormTypeService {
 
     /** 取得可以開立新單據的類型。 */
     TypeRow requireCreatable(long typeId, CurrentUser me) {
+        TypeRow type = requireAvailable(typeId);
+        if (!canCreate(type, me)) {
+            throw ApiException.forbidden("permission_required", "你的角色沒有建立這種單據的權限");
+        }
+        return type;
+    }
+
+    TypeRow requireAvailable(long typeId) {
         TypeRow type = mapper.findType(typeId);
         if (type == null || !type.active() || type.activeVersionId() == null) {
             throw ApiException.invalid("typeId", "type_unavailable", "這種單據不存在、尚未發布或已停用");
-        }
-        if (!canCreate(type, me)) {
-            throw ApiException.forbidden("permission_required", "你的角色沒有建立這種單據的權限");
         }
         return type;
     }

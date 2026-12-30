@@ -16,6 +16,7 @@ import com.freeplm.lifecycle.TeamSubject.Kind;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -54,7 +55,17 @@ public class TeamService implements UnfinishedWorkProvider, UserTeamProvider {
     }
 
     public boolean isManager(TeamSubject team, CurrentUser user) {
-        return mapper.isManager(team, user.id());
+        return isManager(team, user.id());
+    }
+
+    public boolean isManager(TeamSubject team, long userId) {
+        return mapper.isManager(team, userId);
+    }
+
+    /** 目前的成員中帳號啟用者，不重複。 */
+    public Set<Long> activeMembers(TeamSubject team) {
+        return mapper.findMembers(team).stream().filter(m -> m.leftOn() == null && m.userActive()).map(Member::userId)
+                .collect(Collectors.toSet());
     }
 
     /** 是否為團隊中擔任指定角色的現任成員。 */

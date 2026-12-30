@@ -13,7 +13,8 @@ public class LifecycleService {
     public record Phase(long id, String code, String label, String category, boolean requiresEc) {
     }
 
-    public record PhaseEntry(long id, String label, Instant enteredAt) {
+    /** formId 與 formNumber 為依據的階段審查單，初始階段為空。 */
+    public record PhaseEntry(long id, String label, Instant enteredAt, Long formId, String formNumber) {
     }
 
     /** phases 為建立時所套用設定的全部階段，依順序排列。 */
@@ -38,7 +39,28 @@ public class LifecycleService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void enter(TeamSubject subject, long phaseId) {
-        mapper.insertHistory(subject, phaseId);
+        mapper.insertHistory(subject, phaseId, null);
+    }
+
+    /** 依核准的階段審查單改變階段。closed 為專案結案。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void advance(TeamSubject subject, long phaseId, boolean closed, long formId, Long actorId) {
+        if (subject.kind() == TeamSubject.Kind.PRODUCT) {
+            mapper.updateProductPhase(subject.id(), phaseId, actorId);
+        } else {
+            mapper.updateProjectPhase(subject.id(), phaseId, closed, actorId);
+        }
+        mapper.insertHistory(subject, phaseId, formId);
+    }
+
+    /** 與指定階段屬於同一份設定的所有階段，依順序排列。 */
+    public List<Phase> phasesWith(long phaseId) {
+        return mapper.findSiblings(phaseId);
+    }
+
+    /** 已結案或已取消的專案；產品一律為 false。 */
+    public boolean isClosed(TeamSubject subject) {
+        return subject.kind() == TeamSubject.Kind.PROJECT && mapper.isProjectClosed(subject.id());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

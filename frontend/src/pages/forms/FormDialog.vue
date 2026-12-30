@@ -14,6 +14,8 @@ const props = defineProps<{ detail?: FormDetail; types?: FormType[]; typeId?: nu
 const emit = defineEmits<{ close: []; saved: [id: number] }>()
 
 const form = props.detail?.form
+/** 階段審查單建立後不能更換產品或專案。 */
+const fixedTeam = form?.typeCode === 'PR'
 const creatable = (props.types ?? []).filter((t) => t.canCreate)
 const typeId = ref(creatable.find((t) => t.id === props.typeId)?.id ?? (creatable.length === 1 ? creatable[0]!.id : null))
 const title = ref(form?.title ?? '')
@@ -85,7 +87,7 @@ async function submit() {
             :error="!!errors.title"
             :error-message="errors.title"
           />
-          <div>
+          <div v-if="!fixedTeam">
             <div class="text-body2 q-mb-xs">負責團隊</div>
             <q-option-group
               v-model="teamKind"
@@ -98,6 +100,7 @@ async function submit() {
             />
           </div>
           <remote-select
+            v-if="!fixedTeam"
             :key="teamKind"
             v-model="team"
             :label="teamKind === 'PRODUCT' ? '負責的產品' : '負責的專案'"

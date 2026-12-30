@@ -2,7 +2,7 @@
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
 import { ApiError, api } from '@/api/client'
-import type { Adoption, ChangeView, FormApproval, FormAttachment, FormDetail, FormState, StoredFile } from '@/api/types'
+import type { Adoption, ChangeView, FormApproval, FormAttachment, FormDetail, FormState, PhaseReview, StoredFile } from '@/api/types'
 import AuditHistory from '@/components/AuditHistory.vue'
 import FileTable from '@/components/FileTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -13,6 +13,7 @@ import AdoptionPanel from '@/pages/changes/AdoptionPanel.vue'
 import ChangePanel from '@/pages/changes/ChangePanel.vue'
 import { CHANGE_KINDS } from '@/pages/changes/changes'
 import MessagePage from '@/pages/MessagePage.vue'
+import ReviewPanel from '@/pages/phases/ReviewPanel.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatTime } from '@/utils/audit'
 import { notifyError, notifySuccess } from '@/utils/notify'
@@ -30,6 +31,8 @@ const approval = ref<FormApproval | null>(null)
 /** 發行類單據的受影響項目與 BOM 採用確認。 */
 const change = ref<ChangeView | null>(null)
 const adoption = ref<Adoption | null>(null)
+/** 階段審查單的檢查項目。 */
+const review = ref<PhaseReview | null>(null)
 const missing = ref(false)
 const tab = ref(props.openTab ?? 'info')
 const editing = ref(false)
@@ -55,10 +58,12 @@ const attachmentGroups = computed(() => [
 ])
 const filesOf = (key: string) => detail.value!.attachments.filter((a) => (a.fieldKey ?? '') === key).map((a) => a.file)
 
-/** 最後一關的簽核人核准前，提醒生效日與發行後不能撤回。 */
+/** 最後一關的簽核人核准前，提醒核准的結果。 */
 const notice = computed(() => {
   const round = approval.value?.rounds[0]
-  if (!change.value?.effectiveDate || !round || round.steps.some((s) => s.status === 'WAITING')) return undefined
+  if (!round || round.steps.some((s) => s.status === 'WAITING')) return undefined
+  if (review.value) return `這是最後一關。核准後，${form.value.teamCode} 會${review.value.backward ? '退回' : '進入'}「${review.value.toLabel}」階段。`
+  if (!change.value?.effectiveDate) return undefined
   const adopting = change.value.items.some((i) => i.kind === 'PART' && i.action === 'REVISE') ? '與 BOM 採用確認' : ''
   return `這是最後一關。完成簽核${adopting}後會發行，將於 ${change.value.effectiveDate} 生效，發行後不能撤回。`
 })
@@ -77,6 +82,7 @@ async function load() {
       change.value = items
       adoption.value = confirms
     }
+    if (found.form.typeCode === 'PR') review.value = await api.get<PhaseReview>(`/phase-reviews/${props.id}`)
     approval.value = progress
     show(found)
   } catch (e) {
@@ -98,6 +104,11 @@ async function changeItems(view?: ChangeView) {
   } catch (e) {
     notifyError(e)
   }
+}
+
+function changeReview(found: PhaseReview) {
+  review.value = found
+  loaded.value++
 }
 
 /** 送簽與撤回。缺少多項內容時一次列出。 */
@@ -211,6 +222,7 @@ onMounted(load)
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="內容與附件" />
         <q-tab v-if="change" name="items" :label="`變更項目（${change.items.length}）`" />
+        <q-tab v-if="review" name="review" label="階段檢查" />
         <q-tab name="approval" label="簽核" />
         <q-tab name="comments" label="留言" />
         <q-tab name="history" label="異動歷程" />
@@ -258,6 +270,7 @@ onMounted(load)
           />
         </q-tab-panel>
         <q-tab-panel name="items"><change-panel v-if="change" :form-id="id" :change="change" @changed="changeItems" /></q-tab-panel>
+        <q-tab-panel name="review"><review-panel v-if="review" :form-id="id" :review="review" :editable="detail.canEdit" @changed="changeReview" /></q-tab-panel>
         <q-tab-panel name="approval">
           <adoption-history v-if="adoption" :form-id="id" :adoption="adoption" @changed="load" />
           <approval-timeline v-if="approval" :approval="approval" @changed="load" />

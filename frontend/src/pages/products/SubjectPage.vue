@@ -12,6 +12,7 @@ import ItemsPanel from './ItemsPanel.vue'
 import { type Kind, KINDS, RUN_STATES } from './kinds'
 import PartsPanel from './PartsPanel.vue'
 import PhasePanel from './PhasePanel.vue'
+import RunStateActions from './RunStateActions.vue'
 import SubjectDialog from './SubjectDialog.vue'
 import TeamPanel from './TeamPanel.vue'
 
@@ -34,6 +35,13 @@ async function load() {
     if (e instanceof ApiError && e.status === 404) missing.value = true
     else notifyError(e)
   }
+}
+
+/** 狀態改變後重新載入異動歷程。 */
+const changes = ref(0)
+async function changed() {
+  await load()
+  changes.value++
 }
 
 function remove() {
@@ -61,7 +69,13 @@ onMounted(load)
   <template v-else-if="detail && subject">
     <router-link :to="config.path" class="text-body2">← {{ config.label }}清單</router-link>
     <page-header class="q-mt-xs" :title="`${subject.code} ${subject.name}`">
-      <div class="q-gutter-x-sm">
+      <div class="q-gutter-sm">
+        <run-state-actions
+          v-if="detail.project && detail.runStates?.length"
+          :project="detail.project"
+          :targets="detail.runStates"
+          @changed="changed"
+        />
         <q-btn v-if="detail.canEdit" color="primary" icon="edit" label="編輯" @click="editing = true" />
         <q-btn v-if="detail.canDelete" flat color="negative" label="刪除" @click="remove" />
       </div>
@@ -112,9 +126,9 @@ onMounted(load)
         </q-tab-panel>
         <q-tab-panel name="items"><items-panel :product-id="id" /></q-tab-panel>
         <q-tab-panel name="parts"><parts-panel :id="id" :kind="kind" /></q-tab-panel>
-        <q-tab-panel name="phase"><phase-panel :progress="detail.progress" /></q-tab-panel>
+        <q-tab-panel name="phase"><phase-panel :id="id" :kind="kind" :progress="detail.progress" /></q-tab-panel>
         <q-tab-panel name="team"><team-panel :id="id" :kind="kind" @changed="load" /></q-tab-panel>
-        <q-tab-panel name="history"><audit-history :subject-type="kind" :subject-id="id" /></q-tab-panel>
+        <q-tab-panel name="history"><audit-history :key="changes" :subject-type="kind" :subject-id="id" /></q-tab-panel>
       </q-tab-panels>
     </q-card>
     <subject-dialog v-if="editing" :kind="kind" :detail="detail" @close="editing = false" @saved="load" />

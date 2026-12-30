@@ -6,6 +6,7 @@ import com.freeplm.audit.AuditAction;
 import com.freeplm.audit.AuditService;
 import com.freeplm.audit.AuditSubject;
 import com.freeplm.common.ApiException;
+import com.freeplm.common.ApiException.FieldError;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.common.PageQuery;
 import com.freeplm.common.PageResult;
@@ -26,7 +27,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +45,8 @@ class ProductService {
     record ProjectView(Project project, List<Ref> products) {
     }
 
-    record ProjectDetail(Project project, PhaseProgress progress, List<Ref> products, boolean canEdit) {
+    /** runStates 為專案經理可以改變的狀態。 */
+    record ProjectDetail(Project project, PhaseProgress progress, List<Ref> products, boolean canEdit, List<RunState> runStates) {
     }
 
     private final ProductMapper mapper;
@@ -144,7 +148,8 @@ class ProductService {
     public ProjectDetail getProject(long id, CurrentUser me) {
         Project p = requireProject(id);
         TeamSubject subject = TeamSubject.project(id);
-        return new ProjectDetail(p, lifecycle.progress(subject, p.phaseId()), productsOf(id), canEdit(subject, me));
+        return new ProjectDetail(p, lifecycle.progress(subject, p.phaseId()), productsOf(id), canEdit(subject, me),
+                teams.isManager(subject, me) ? Stream.of(RunState.values()).filter(p.runState()::canChangeTo).toList() : List.of());
     }
 
     @Transactional
@@ -181,6 +186,30 @@ class ProductService {
         Project after = requireProject(id);
         audit.recordUpdate(me.id(), target(after), snapshot(before, productsBefore), snapshot(after, productsOf(id)));
         search.refresh(SearchKind.PROJECT, id);
+        return getProject(id, me);
+    }
+
+    /** 由專案經理暫停、恢復或取消。結案須經由階段審查。 */
+    @Transactional
+    public ProjectDetail changeRunState(long id, RunState target, String reason, CurrentUser me) {
+        mapper.lockProject(id);
+        Project project = requireProject(id);
+        if (!teams.isManager(TeamSubject.project(id), me)) {
+            throw ApiException.forbidden("manager_required", "只有專案經理可以暫停、恢復或取消專案");
+        }
+        if (!project.runState().canChangeTo(target)) {
+            throw ApiException.conflict("invalid_run_state", "「" + project.runState().label + "」的專案不能改為「" + target.label + "」"
+                    + (target == RunState.CLOSED ? "，結案須經由階段審查" : ""));
+        }
+        if (target == RunState.CANCELLED) {
+            List<FieldError> open = mapper.findOpenForms(id).stream().map(f -> new FieldError(null, "open_form", f)).toList();
+            if (!open.isEmpty()) {
+                throw new ApiException(HttpStatus.CONFLICT, "open_forms", "專案還有進行中的單據，請先完成或取消", open);
+            }
+        }
+        mapper.updateRunState(id, target, me.id());
+        audit.record(me.id(), AuditAction.STATE_CHANGED, target(project), Map.of("runState", project.runState().label),
+                Map.of("runState", target.label), reason.strip());
         return getProject(id, me);
     }
 

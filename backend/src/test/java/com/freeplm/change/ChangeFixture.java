@@ -17,7 +17,7 @@ import org.springframework.http.HttpMethod;
 import tools.jackson.databind.JsonNode;
 
 /** 發行類單據測試共用的操作。申請人為 engineer，團隊有 rd1、rd2（研發主管）與 qa，產品經理為 lead。 */
-abstract class ChangeFixture extends ApprovalFixture {
+public abstract class ChangeFixture extends ApprovalFixture {
 
     protected static final LocalDate JAN = LocalDate.of(2026, 1, 1);
 

@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 interface LifecycleMapper {
@@ -27,13 +28,31 @@ interface LifecycleMapper {
     List<Phase> findSiblings(@Param("phaseId") long phaseId);
 
     @Insert("""
-            INSERT INTO phase_history (product_id, project_id, phase_id)
-            VALUES (#{s.productId,jdbcType=BIGINT}, #{s.projectId,jdbcType=BIGINT}, #{phaseId})
+            INSERT INTO phase_history (product_id, project_id, phase_id, form_id)
+            VALUES (#{s.productId,jdbcType=BIGINT}, #{s.projectId,jdbcType=BIGINT}, #{phaseId}, #{formId,jdbcType=BIGINT})
             """)
-    void insertHistory(@Param("s") TeamSubject subject, @Param("phaseId") long phaseId);
+    void insertHistory(@Param("s") TeamSubject subject, @Param("phaseId") long phaseId, @Param("formId") Long formId);
+
+    @Update("""
+            UPDATE product SET phase_id = #{phaseId}, updated_at = now(), updated_by = #{actorId,jdbcType=BIGINT}, version = version + 1
+            WHERE id = #{id}
+            """)
+    void updateProductPhase(@Param("id") long id, @Param("phaseId") long phaseId, @Param("actorId") Long actorId);
+
+    @Update("""
+            UPDATE project SET phase_id = #{phaseId}, run_state = CASE WHEN #{closed} THEN 'CLOSED' ELSE run_state END,
+                   updated_at = now(), updated_by = #{actorId,jdbcType=BIGINT}, version = version + 1
+            WHERE id = #{id}
+            """)
+    void updateProjectPhase(@Param("id") long id, @Param("phaseId") long phaseId, @Param("closed") boolean closed,
+            @Param("actorId") Long actorId);
+
+    @Select("SELECT run_state IN ('CLOSED', 'CANCELLED') FROM project WHERE id = #{id}")
+    boolean isProjectClosed(@Param("id") long id);
 
     @Select("""
-            SELECT h.id, p.label, h.entered_at FROM phase_history h JOIN lifecycle_phase p ON p.id = h.phase_id
+            SELECT h.id, p.label, h.entered_at, h.form_id, f.form_number
+            FROM phase_history h JOIN lifecycle_phase p ON p.id = h.phase_id LEFT JOIN form f ON f.id = h.form_id
             WHERE h.product_id = #{s.productId,jdbcType=BIGINT} OR h.project_id = #{s.projectId,jdbcType=BIGINT}
             ORDER BY h.id DESC
             """)

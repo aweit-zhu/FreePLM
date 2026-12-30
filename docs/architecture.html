@@ -661,8 +661,9 @@ const db=[
 ['生命週期與團隊',[
 ['lifecycle_template','生命週期設定','subject|varchar(10)|產品、專案\nname|varchar(100)|名稱\nversion_no|int|發布版本，既有產品與專案不受影響\nstatus|varchar(12)|草稿、使用中、已停用'],
 ['lifecycle_phase','階段','template_id|bigint|FK → lifecycle_template\ncode|varchar(20)|代碼，同一設定內唯一\nlabel|varchar(50)|顯示名稱，例如試產、DVT\ncategory|varchar(20)|系統分類，例如開發、量產、停產\nrequires_ec|boolean|此階段的變更是否必須走 EC，限產品\nsort_order|int|順序'],
-['phase_gate_item','進入階段的檢查項目','phase_id|bigint|FK → lifecycle_phase\nkind|varchar(10)|自動檢查、人工確認\ncheck_code|varchar(50)|自動檢查代碼，例如 BOM 是否已發行\ndescription|varchar(200)|說明\nteam_role_id|bigint|FK → team_role，人工確認的負責角色\nis_required|boolean|是否必須通過'],
-['phase_review','階段審查單專屬資料','form_id|bigint|主鍵，FK → form\nproduct_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nfrom_phase_id|bigint|FK → lifecycle_phase\nto_phase_id|bigint|FK → lifecycle_phase\ngate_results|jsonb|送簽時各檢查項目的結果'],
+['phase_gate_item','進入階段的檢查項目','phase_id|bigint|FK → lifecycle_phase\nkind|varchar(10)|AUTO 自動檢查、MANUAL 人工確認\ncheck_code|varchar(50)|自動檢查代碼，例如 FINISHED_BOM_RELEASED；限自動檢查\ndescription|varchar(200)|說明\nteam_role_id|bigint|FK → team_role，負責確認的角色；限人工確認\nis_required|boolean|是否必須通過\nsort_order|int|順序，同一階段內唯一'],
+['phase_review','階段審查單專屬資料','form_id|bigint|主鍵，FK → form\nproduct_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nfrom_phase_id|bigint|FK → lifecycle_phase\nto_phase_id|bigint|FK → lifecycle_phase\nnote|text|未完成事項或退回前一階段的原因\nactive|boolean|草稿或簽核中；同一產品或專案只能有一張\ngate_results|jsonb|送簽時各檢查項目的結果；草稿期間為空，即時計算'],
+['phase_review_check','人工檢查項目的確認','form_id|bigint|FK → phase_review；與 gate_item_id 為主鍵\ngate_item_id|bigint|FK → phase_gate_item\nconfirmed_by|bigint|FK → app_user，負責角色的成員\nconfirmed_at|timestamptz|確認時間\nnote|text|說明，例如測試報告的文件編號'],
 ['phase_history','階段歷程','product_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nphase_id|bigint|FK → lifecycle_phase\nform_id|bigint|FK → form，依據的審查單；初始階段為空\nentered_at|timestamptz|進入時間'],
 ['team_role','團隊角色','code|varchar(30)|代碼，唯一\nlabel|varchar(50)|顯示名稱\ncan_edit|boolean|是否可編輯專用資料\ncan_manage|boolean|是否可維護成員與送審查\nactive|boolean|是否啟用'],
 ['team_member','團隊成員','product_id|bigint|FK → product\nproject_id|bigint|FK → project；與產品恰填一個\nuser_id|bigint|FK → app_user\nteam_role_id|bigint|FK → team_role\njoined_on|date|加入日期\nleft_on|date|離開日期，空值為仍在團隊']]],

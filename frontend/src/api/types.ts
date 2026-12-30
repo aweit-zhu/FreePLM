@@ -127,7 +127,36 @@ export interface Phase {
 export interface PhaseProgress {
   currentId: number
   phases: Phase[]
-  history: { id: number; label: string; enteredAt: string }[]
+  /** formId 為依據的階段審查單，初始階段為空。 */
+  history: { id: number; label: string; enteredAt: string; formId: number | null; formNumber: string | null }[]
+}
+
+/** 產品或專案進行中的審查單，以及登入者可以選擇的目標階段。 */
+export interface SubjectReview {
+  open: { formId: number; formNumber: string; stateLabel: string } | null
+  targets: Phase[]
+}
+
+export interface PhaseCheck {
+  itemId: number
+  kind: 'AUTO' | 'MANUAL'
+  description: string
+  required: boolean
+  passed: boolean
+  problems: string[]
+  teamRole: string | null
+  confirmedBy: string | null
+  confirmedAt: string | null
+  note: string | null
+}
+
+export interface PhaseReview {
+  fromLabel: string
+  toLabel: string
+  backward: boolean
+  toRequiresEc: boolean
+  checks: { result: PhaseCheck; canConfirm: boolean }[]
+  retiring: { id: number; partNumber: string; name: string; rev: string; released: boolean; obsoleteFrom: string | null }[] | null
 }
 
 export interface Product extends Ref {
@@ -158,6 +187,7 @@ export interface SubjectDetail {
   progress: PhaseProgress
   canEdit: boolean
   canDelete?: boolean
+  runStates?: string[]
 }
 
 export interface TeamRole {
