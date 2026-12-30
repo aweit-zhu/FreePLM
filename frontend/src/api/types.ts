@@ -167,3 +167,132 @@ export interface Team {
   canManage: boolean
   canAssignManager: boolean
 }
+
+export interface Category {
+  id: number
+  parentId: number | null
+  code: string
+  name: string
+  active: boolean
+  inUse: boolean
+  version: number
+}
+
+export interface Uom {
+  id: number
+  code: string
+  name: string
+  decimalPlaces: number
+  active: boolean
+  inUse: boolean
+  version: number
+}
+
+export type AttributeTarget = 'PART' | 'BOM' | 'BOM_LINE' | 'DOCUMENT'
+export type AttributeType = 'TEXT' | 'NUMBER' | 'DATE' | 'SELECT'
+
+/** 編輯與顯示用的自訂屬性；editable 為 false 時只能查看既有內容。 */
+export interface AttributeField {
+  id: number
+  label: string
+  dataType: AttributeType
+  options: string[]
+  required: boolean
+  editable: boolean
+}
+
+export interface AttributeDefinition {
+  id: number
+  target: AttributeTarget
+  label: string
+  dataType: AttributeType
+  options: string[]
+  required: boolean
+  active: boolean
+  categories: Ref[]
+  inUse: boolean
+  version: number
+}
+
+export interface AttributeDefinitions {
+  builtin: { label: string; dataType: AttributeType; required: boolean }[]
+  attributes: AttributeDefinition[]
+}
+
+export type PartScope = 'COMMON' | 'DEDICATED'
+export type PartSource = 'MAKE' | 'BUY'
+export type RevisionState = 'DRAFT' | 'IN_REVIEW' | 'PENDING' | 'CURRENT' | 'SUPERSEDED'
+
+export interface PartRow {
+  id: number
+  partNumber: string
+  name: string
+  specification: string
+  categoryName: string
+  uomCode: string
+  source: PartSource
+  scope: PartScope
+  products: string | null
+  rev: string
+  iterationNo: number
+  state: RevisionState
+  currentRev: string | null
+  obsolete: boolean
+  obsoleteFrom: string | null
+}
+
+export interface PartRevision {
+  id: number
+  rev: string
+  iterationNo: number
+  name: string
+  specification: string
+  source: PartSource
+  attributes: Record<string, string | number>
+  state: RevisionState
+  effectiveFrom: string | null
+  changeNote: string
+  updatedAt: string
+  updatedByName: string | null
+}
+
+export interface PartDetail {
+  part: {
+    id: number
+    partNumber: string
+    categoryId: number
+    categoryCode: string
+    categoryName: string
+    uomId: number
+    uomCode: string
+    uomName: string
+    scope: PartScope
+    obsoleteFrom: string | null
+    obsolete: boolean
+    version: number
+  }
+  products: Ref[]
+  revisions: PartRevision[]
+  attributes: AttributeField[]
+  itemOf: Ref | null
+  canEdit: boolean
+  canDelete: boolean
+  canChangeScope: boolean
+}
+
+export interface PartMatch {
+  id: number
+  partNumber: string
+  name: string
+  specification: string
+  categoryName: string
+  kind: 'EXACT' | 'SIMILAR'
+}
+
+export interface PartDuplicates {
+  matches: {
+    part: PartMatch
+    waivers: { kind: 'EXACT' | 'SIMILAR'; reason: string; createdByName: string; createdAt: string }[]
+  }[]
+  pending: { id: number; approvedByName: string; grantedToName: string; reason: string; createdAt: string }[]
+}

@@ -8,6 +8,7 @@ import AuditHistory from '@/components/AuditHistory.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import MessagePage from '@/pages/MessagePage.vue'
 import { notifyError, notifySuccess } from '@/utils/notify'
+import ItemsPanel from './ItemsPanel.vue'
 import { type Kind, KINDS, RUN_STATES } from './kinds'
 import PhasePanel from './PhasePanel.vue'
 import SubjectDialog from './SubjectDialog.vue'
@@ -67,6 +68,7 @@ onMounted(load)
     <q-card flat bordered>
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="基本資料" />
+        <q-tab v-if="kind === 'PRODUCT'" name="items" label="成品料號" />
         <q-tab name="phase" label="階段" />
         <q-tab name="team" label="團隊" />
         <q-tab name="history" label="異動歷程" />
@@ -106,6 +108,7 @@ onMounted(load)
             </dd>
           </dl>
         </q-tab-panel>
+        <q-tab-panel name="items"><items-panel :product-id="id" /></q-tab-panel>
         <q-tab-panel name="phase"><phase-panel :progress="detail.progress" /></q-tab-panel>
         <q-tab-panel name="team"><team-panel :id="id" :kind="kind" @changed="load" /></q-tab-panel>
         <q-tab-panel name="history"><audit-history :subject-type="kind" :subject-id="id" /></q-tab-panel>
@@ -114,18 +117,3 @@ onMounted(load)
     <subject-dialog v-if="editing" :kind="kind" :detail="detail" @close="editing = false" @saved="load" />
   </template>
 </template>
-
-<style scoped>
-.fields {
-  display: grid;
-  grid-template-columns: minmax(90px, 140px) 1fr;
-  gap: 12px 16px;
-  margin: 0;
-}
-.fields dt {
-  color: #616161;
-}
-.fields dd {
-  margin: 0;
-}
-</style>

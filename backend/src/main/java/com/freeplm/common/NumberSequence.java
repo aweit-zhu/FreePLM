@@ -1,6 +1,8 @@
 package com.freeplm.common;
 
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Options.FlushCachePolicy;
 import org.apache.ibatis.annotations.Select;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -12,6 +14,8 @@ public class NumberSequence {
 
     @Mapper
     interface SequenceMapper {
+        /** 同一交易可能連續取號，不可使用快取的結果。 */
+        @Options(flushCache = FlushCachePolicy.TRUE)
         @Select(affectData = true, value = """
                 INSERT INTO number_sequence (sequence_key, next_value) VALUES (#{key}, 2)
                 ON CONFLICT (sequence_key) DO UPDATE SET next_value = number_sequence.next_value + 1

@@ -8,6 +8,9 @@ export const ACTION_LABELS: Record<string, string> = {
   DELETE: '刪除',
   MEMBER_ADDED: '加入成員',
   MEMBER_REMOVED: '移出成員',
+  SCOPE_CHANGED: '變更歸屬',
+  DUPLICATE_EXPLAINED: '說明相似零件',
+  DUPLICATE_WAIVED: '放行重複料號',
   LOGIN: '登入成功',
   LOGIN_FAILED: '登入失敗',
   PASSWORD_CHANGED: '變更密碼',
@@ -19,6 +22,10 @@ export const SUBJECT_LABELS: Record<string, string> = {
   ROLE: '角色',
   PRODUCT: '產品',
   PROJECT: '專案',
+  PART: '零件',
+  PART_CATEGORY: '零件分類',
+  UOM: '計量單位',
+  CUSTOM_ATTRIBUTE: '自訂屬性',
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -33,16 +40,36 @@ const FIELD_LABELS: Record<string, string> = {
   phase: '階段',
   startDate: '開始日期',
   endDate: '結束日期',
-  products: '對應產品',
+  products: '產品',
   member: '成員',
   teamRole: '團隊角色',
+  items: '成品料號',
+  partNumber: '料號',
+  specification: '規格',
+  category: '分類',
+  uom: '單位',
+  source: '來源',
+  scope: '歸屬',
+  attributes: '自訂屬性',
+  similarPart: '相似零件',
+  grantedTo: '放行對象',
+  parent: '上層分類',
+  decimalPlaces: '小數位數',
+  target: '套用到',
+  dataType: '類型',
+  options: '選項',
+  required: '送簽時必填',
+  categories: '適用分類',
+  order: '順序',
 }
 
 function text(value: unknown): string {
   if (value === null || value === undefined || value === '') return '（空白）'
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (Array.isArray(value)) return value.length ? value.map(text).join('、') : '（無）'
-  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+  if (typeof value !== 'object') return String(value)
+  const entries = Object.entries(value)
+  return entries.length ? entries.map(([k, v]) => `${k} ${text(v)}`).join('、') : '（無）'
 }
 
 export interface Change {

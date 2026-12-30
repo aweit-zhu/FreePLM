@@ -49,6 +49,9 @@ springdoc:
     path: /api/docs
     enabled: ${FREEPLM_API_DOCS_ENABLED:true}
 freeplm:
+  part:
+    # 名稱或規格的相似程度（0～1）達到此值時，視為相似零件
+    similarity-threshold: 0.4
   auth:
     jwt-secret: ${FREEPLM_JWT_SECRET}
     token-lifetime: 8h

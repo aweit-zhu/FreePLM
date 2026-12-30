@@ -9,6 +9,7 @@ import com.freeplm.common.ApiException;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.common.PageQuery;
 import com.freeplm.common.PageResult;
+import com.freeplm.common.Texts;
 import com.freeplm.lifecycle.LifecycleService;
 import com.freeplm.lifecycle.LifecycleService.PhaseProgress;
 import com.freeplm.lifecycle.TeamService;
@@ -19,7 +20,6 @@ import com.freeplm.product.ProductMapper.ProjectProductRow;
 import com.freeplm.product.ProductMapper.Ref;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -59,8 +59,8 @@ class ProductService {
 
     @Transactional(readOnly = true)
     public PageResult<Product> findProducts(String keyword, String phase, PageQuery page) {
-        String text = blankToNull(keyword);
-        String code = blankToNull(phase);
+        String text = Texts.orNull(keyword);
+        String code = Texts.orNull(phase);
         return PageResult.of(mapper.findProducts(text, code, page.size(), page.offset()),
                 mapper.countProducts(text, code), page);
     }
@@ -75,12 +75,12 @@ class ProductService {
 
     @Transactional
     public ProductDetail createProduct(String code, String name, String description, long managerId, CurrentUser me) {
-        String normalized = normalizeCode(code);
+        String normalized = Texts.code(code);
         if (mapper.productCodeExists(normalized)) {
             throw ApiException.invalid("code", "duplicate_code", "已有相同代碼的產品");
         }
         long phaseId = lifecycle.initialPhase(TeamSubject.Kind.PRODUCT);
-        long id = mapper.insertProduct(normalized, name.strip(), text(description), phaseId, me.id());
+        long id = mapper.insertProduct(normalized, name.strip(), Texts.orEmpty(description), phaseId, me.id());
         Product created = requireProduct(id);
         audit.record(me.id(), AuditAction.CREATE, target(created), null, snapshot(created), null);
         TeamSubject subject = TeamSubject.product(id);
@@ -95,7 +95,7 @@ class ProductService {
         Product before = requireProduct(id);
         requireEdit(TeamSubject.product(id), me);
         requireSamePhase(phaseId, before.phaseId());
-        OptimisticLock.check(mapper.updateProduct(id, name.strip(), text(description), version, me.id()));
+        OptimisticLock.check(mapper.updateProduct(id, name.strip(), Texts.orEmpty(description), version, me.id()));
         Product after = requireProduct(id);
         audit.recordUpdate(me.id(), target(after), snapshot(before), snapshot(after));
         return getProduct(id, me);
@@ -120,8 +120,8 @@ class ProductService {
 
     @Transactional(readOnly = true)
     public PageResult<ProjectView> findProjects(String keyword, String phase, PageQuery page) {
-        String text = blankToNull(keyword);
-        String code = blankToNull(phase);
+        String text = Texts.orNull(keyword);
+        String code = Texts.orNull(phase);
         List<Project> rows = mapper.findProjects(text, code, page.size(), page.offset());
         Map<Long, List<Ref>> products = rows.isEmpty() ? Map.of()
                 : mapper.findProductsOfProjects(rows.stream().map(Project::id).toList()).stream()
@@ -143,7 +143,7 @@ class ProductService {
     public ProjectDetail createProject(String code, String name, LocalDate start, LocalDate end, Set<Long> productIds,
             long managerId, CurrentUser me) {
         requirePeriod(start, end);
-        String normalized = normalizeCode(code);
+        String normalized = Texts.code(code);
         if (mapper.projectCodeExists(normalized)) {
             throw ApiException.invalid("code", "duplicate_code", "已有相同代碼的專案");
         }
@@ -231,18 +231,6 @@ class ProductService {
 
     private static Ref ref(ProjectProductRow r) {
         return new Ref(r.id(), r.code(), r.name());
-    }
-
-    private static String normalizeCode(String code) {
-        return code.strip().toUpperCase(Locale.ROOT);
-    }
-
-    private static String text(String s) {
-        return s == null ? "" : s.strip();
-    }
-
-    private static String blankToNull(String s) {
-        return s == null || s.isBlank() ? null : s.strip();
     }
 
     private static AuditService.Target target(Product p) {

@@ -15,6 +15,7 @@ export const NAV: NavItem[] = [
     children: [
       { label: '產品', icon: 'inventory_2', to: '/products' },
       { label: '專案', icon: 'event_note', to: '/projects' },
+      { label: '零件', icon: 'settings_input_component', to: '/parts' },
     ],
   },
   {
@@ -23,6 +24,8 @@ export const NAV: NavItem[] = [
     children: [
       { label: '人員', icon: 'group', to: '/settings/users', permission: 'access.manage' },
       { label: '角色與權限', icon: 'admin_panel_settings', to: '/settings/roles', permission: 'access.manage' },
+      { label: '分類與單位', icon: 'category', to: '/settings/master-data', permission: 'setting.master_data' },
+      { label: '自訂屬性', icon: 'playlist_add', to: '/settings/attributes', permission: 'setting.attribute' },
       { label: '稽核紀錄', icon: 'history', to: '/settings/audit', permission: 'audit.view' },
     ],
   },

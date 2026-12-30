@@ -44,6 +44,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             props: (r) => ({ kind: 'PROJECT', id: Number(r.params.id) }),
             meta: { title: '專案' },
           },
+          { path: 'parts', component: () => import('@/pages/parts/PartListPage.vue'), meta: { title: '零件' } },
+          {
+            path: 'parts/:id(\\d+)',
+            component: () => import('@/pages/parts/PartPage.vue'),
+            props: (r) => ({ id: Number(r.params.id) }),
+            meta: { title: '零件' },
+          },
           {
             path: 'settings/users',
             component: () => import('@/pages/settings/UsersPage.vue'),
@@ -53,6 +60,16 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             path: 'settings/roles',
             component: () => import('@/pages/settings/RolesPage.vue'),
             meta: { title: '角色與權限', permission: 'access.manage' },
+          },
+          {
+            path: 'settings/master-data',
+            component: () => import('@/pages/settings/MasterDataPage.vue'),
+            meta: { title: '分類與單位', permission: 'setting.master_data' },
+          },
+          {
+            path: 'settings/attributes',
+            component: () => import('@/pages/settings/AttributesPage.vue'),
+            meta: { title: '自訂屬性', permission: 'setting.attribute' },
           },
           {
             path: 'settings/audit',

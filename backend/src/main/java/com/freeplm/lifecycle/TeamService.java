@@ -7,13 +7,12 @@ import com.freeplm.access.UserTeamProvider;
 import com.freeplm.audit.AuditAction;
 import com.freeplm.audit.AuditService;
 import com.freeplm.common.ApiException;
+import com.freeplm.common.BusinessDate;
 import com.freeplm.lifecycle.TeamMapper.Member;
 import com.freeplm.lifecycle.TeamMapper.PersonRow;
 import com.freeplm.lifecycle.TeamMapper.TeamRole;
 import com.freeplm.lifecycle.TeamMapper.UserTeamRow;
 import com.freeplm.lifecycle.TeamSubject.Kind;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -31,8 +30,6 @@ public class TeamService implements UnfinishedWorkProvider, UserTeamProvider {
     /** canManage 可維護所有成員；canAssignManager 只能指派或移除經理（managerRole）。 */
     record TeamView(List<Member> members, String managerRole, boolean canManage, boolean canAssignManager) {
     }
-
-    private static final ZoneId ZONE = ZoneId.of("Asia/Taipei");
 
     private final TeamMapper mapper;
     private final AuditService audit;
@@ -98,7 +95,7 @@ public class TeamService implements UnfinishedWorkProvider, UserTeamProvider {
         if (others.stream().noneMatch(m -> m.userId() == member.userId())) {
             requireNoWork(team, member);
         }
-        mapper.leave(memberId, LocalDate.now(ZONE), me.id());
+        mapper.leave(memberId, BusinessDate.today(), me.id());
         audit.record(me.id(), AuditAction.MEMBER_REMOVED, target(team, code),
                 snapshot(member.displayName(), member.roleLabel()), null, null);
     }
@@ -128,7 +125,7 @@ public class TeamService implements UnfinishedWorkProvider, UserTeamProvider {
                 .anyMatch(m -> m.leftOn() == null && m.userId() == userId && m.teamRoleId() == role.id())) {
             throw ApiException.invalid("teamRoleId", "duplicate_member", person.displayName() + " 已經是" + role.label());
         }
-        mapper.insertMember(team, userId, role.id(), LocalDate.now(ZONE), actorId);
+        mapper.insertMember(team, userId, role.id(), BusinessDate.today(), actorId);
         audit.record(actorId, AuditAction.MEMBER_ADDED, target(team, code), null,
                 snapshot(person.displayName(), role.label()), null);
     }

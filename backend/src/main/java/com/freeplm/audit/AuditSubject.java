@@ -8,8 +8,13 @@ import java.util.Set;
 public enum AuditSubject {
     USER(false, "username", "displayName", "active", "roles"),
     ROLE(false, "code", "name", "active", "permissions"),
-    PRODUCT(true, "code", "name", "description", "phase", "member", "teamRole"),
-    PROJECT(true, "code", "name", "startDate", "endDate", "phase", "products", "member", "teamRole");
+    PRODUCT(true, "code", "name", "description", "phase", "member", "teamRole", "items"),
+    PROJECT(true, "code", "name", "startDate", "endDate", "phase", "products", "member", "teamRole"),
+    PART(true, "partNumber", "name", "specification", "category", "uom", "source", "scope", "products", "attributes",
+            "similarPart", "grantedTo"),
+    PART_CATEGORY(false, "code", "name", "parent", "active"),
+    UOM(false, "code", "name", "decimalPlaces", "active"),
+    CUSTOM_ATTRIBUTE(false, "target", "name", "dataType", "options", "required", "categories", "active", "order");
 
     private final boolean historyVisibleToAll;
     private final Set<String> fields;
