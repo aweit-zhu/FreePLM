@@ -1,7 +1,7 @@
 package com.freeplm.form;
 
 import com.freeplm.access.CurrentUser;
-import com.freeplm.form.FormActions.HandlerInfo;
+import com.freeplm.form.FormTypeService.FormTypeOptions;
 import com.freeplm.form.FormTypeService.FormTypeSettings;
 import com.freeplm.form.FormTypeService.FormTypeView;
 import jakarta.validation.Valid;
@@ -60,11 +60,11 @@ class FormTypeController {
         return service.settings();
     }
 
-    /** 可選用的內建動作。 */
-    @GetMapping("/api/settings/form-actions")
+    /** 設定時可以選用的內建動作、團隊角色與外部程式。 */
+    @GetMapping("/api/settings/form-types/options")
     @PreAuthorize(ADMIN)
-    List<HandlerInfo> handlers() {
-        return service.handlers();
+    FormTypeOptions options() {
+        return service.options();
     }
 
     @PostMapping("/api/settings/form-types")

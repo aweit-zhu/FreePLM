@@ -31,7 +31,7 @@ interface FormTypeMapper {
             boolean searchable, boolean locked) {
     }
 
-    record ActionRow(ActionEvent event, String handler, JsonNode settings, boolean locked) {
+    record ActionRow(ActionEvent event, String handler, Long endpointId, JsonNode settings, boolean locked) {
     }
 
     String TYPE = """
@@ -98,7 +98,7 @@ interface FormTypeMapper {
     List<Transition> findTransitions(@Param("id") long versionId);
 
     @Select("""
-            SELECT event, handler_code AS handler, config AS settings, is_locked AS locked
+            SELECT event, handler_code AS handler, endpoint_id, config AS settings, is_locked AS locked
             FROM form_action WHERE type_version_id = #{id} ORDER BY sort_order, id
             """)
     List<ActionRow> findActions(@Param("id") long versionId);
@@ -149,9 +149,10 @@ interface FormTypeMapper {
     void insertTransition(@Param("versionId") long versionId, @Param("t") Transition transition);
 
     @Insert("""
-            INSERT INTO form_action (type_version_id, event, kind, handler_code, config, is_locked, sort_order)
-            VALUES (#{versionId}, #{a.event}, 'BUILTIN', #{a.handler}, #{settings}, #{a.locked}, #{order})
+            INSERT INTO form_action (type_version_id, event, kind, handler_code, endpoint_id, config, is_locked, sort_order)
+            VALUES (#{versionId}, #{a.event}, #{kind}, #{a.handler,jdbcType=VARCHAR}, #{a.endpointId,jdbcType=BIGINT},
+                    #{settings}, #{a.locked}, #{order})
             """)
-    void insertAction(@Param("versionId") long versionId, @Param("a") FormConfig.Action action,
+    void insertAction(@Param("versionId") long versionId, @Param("a") FormConfig.Action action, @Param("kind") String kind,
             @Param("settings") JsonNode settings, @Param("order") int order);
 }

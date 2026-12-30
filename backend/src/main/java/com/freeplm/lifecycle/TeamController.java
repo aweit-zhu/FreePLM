@@ -41,7 +41,7 @@ class TeamController {
 
     @GetMapping("/phases")
     List<Phase> phases(@PathVariable Kind kind) {
-        return lifecycle.activePhases(kind);
+        return lifecycle.filterPhases(kind);
     }
 
     @GetMapping("/{id}/members")

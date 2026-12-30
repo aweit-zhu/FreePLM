@@ -18,6 +18,8 @@ import com.freeplm.form.FormConfig.State;
 import com.freeplm.form.FormConfig.Transition;
 import com.freeplm.form.FormTypeMapper.TypeRow;
 import com.freeplm.form.FormTypeMapper.VersionRow;
+import com.freeplm.integration.ProgramService;
+import com.freeplm.integration.ProgramService.Endpoint;
 import com.freeplm.lifecycle.TeamService;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,18 +52,27 @@ class FormTypeService {
             int version) {
     }
 
+    record Choice(long id, String label) {
+    }
+
+    /** endpoints 為使用中的外部程式，handlers 為內建動作。 */
+    record FormTypeOptions(List<HandlerInfo> handlers, List<Choice> teamRoles, List<Choice> endpoints) {
+    }
+
     private final FormTypeMapper mapper;
     private final FormActions actions;
     private final TeamService teams;
+    private final ProgramService programs;
     private final FormApprovals approvals;
     private final AuditService audit;
     private final JsonMapper json;
 
-    FormTypeService(FormTypeMapper mapper, FormActions actions, TeamService teams, FormApprovals approvals,
+    FormTypeService(FormTypeMapper mapper, FormActions actions, TeamService teams, ProgramService programs, FormApprovals approvals,
             AuditService audit, JsonMapper json) {
         this.mapper = mapper;
         this.actions = actions;
         this.teams = teams;
+        this.programs = programs;
         this.approvals = approvals;
         this.audit = audit;
         this.json = json;
@@ -115,7 +127,7 @@ class FormTypeService {
                 mapper.findFields(versionId).stream().map(f -> new Field(f.key(), f.label(), f.dataType(), f.requiredAt(),
                         json.treeToValue(f.options(), FieldOptions.class), f.searchable(), f.locked())).toList(),
                 mapper.findStates(versionId), mapper.findTransitions(versionId),
-                mapper.findActions(versionId).stream().map(a -> new Action(a.event(), a.handler(),
+                mapper.findActions(versionId).stream().map(a -> new Action(a.event(), a.handler(), a.endpointId(),
                         json.convertValue(a.settings(), new TypeReference<Map<String, Object>>() {
                         }), a.locked())).toList());
     }
@@ -127,8 +139,12 @@ class FormTypeService {
         return mapper.findTypes().stream().map(this::view).toList();
     }
 
-    List<HandlerInfo> handlers() {
-        return actions.list();
+    @Transactional(readOnly = true)
+    public FormTypeOptions options() {
+        return new FormTypeOptions(actions.list(mapper.findTypes().stream().map(TypeRow::code).toList()),
+                teams.activeRoles().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                        .map(r -> new Choice(r.getKey(), r.getValue())).toList(),
+                programs.endpoints().stream().filter(Endpoint::active).map(p -> new Choice(p.id(), p.name())).toList());
     }
 
     @Transactional
@@ -174,8 +190,9 @@ class FormTypeService {
             throw ApiException.conflict("no_draft", "沒有尚未發布的修改");
         }
         FormConfig config = json.treeToValue(type.draft(), FormConfig.class);
-        List<FieldError> errors = new ArrayList<>(
-                FormConfigRules.check(config, teams.activeRoles().keySet(), h -> actions.available(h, type.code())));
+        Set<Long> endpoints = programs.endpoints().stream().filter(Endpoint::active).map(Endpoint::id).collect(Collectors.toSet());
+        List<FieldError> errors = new ArrayList<>(FormConfigRules.check(config, teams.activeRoles().keySet(),
+                h -> actions.available(h, type.code()), endpoints::contains));
         errors.addAll(approvals.checkPublish(id, type.code(), config));
         String conflict = mapper.findNameByPattern(id, config.numberPattern());
         if (conflict != null) {
@@ -196,7 +213,7 @@ class FormTypeService {
         config.transitions().forEach(t -> mapper.insertTransition(versionId, t));
         for (int i = 0; i < config.actions().size(); i++) {
             Action a = config.actions().get(i);
-            mapper.insertAction(versionId, a, json.valueToTree(a.settings()), i + 1);
+            mapper.insertAction(versionId, a, a.endpointId() == null ? "BUILTIN" : "EXTERNAL", json.valueToTree(a.settings()), i + 1);
         }
         FormTypeSettings after = view(mapper.findType(id));
         Map<String, Object> values = new java.util.LinkedHashMap<>(snapshot(config));
@@ -240,7 +257,7 @@ class FormTypeService {
                         base != null && base.states().stream().anyMatch(b -> b.locked() && b.code().equals(s.code())))).toList(),
                 c.transitions().stream().map(t -> new Transition(t.from(), t.to(), t.event(), t.teamRoleId(),
                         base != null && base.transitions().stream().anyMatch(b -> b.locked() && FormConfigRules.same(b, t)))).toList(),
-                c.actions().stream().map(a -> new Action(a.event(), a.handler(), a.settings(),
+                c.actions().stream().map(a -> new Action(a.event(), a.handler(), a.endpointId(), a.settings(),
                         base != null && base.actions().stream().anyMatch(b -> b.locked() && FormConfigRules.same(b, a)))).toList());
     }
 
@@ -291,6 +308,7 @@ class FormTypeService {
 
     private Map<String, Object> snapshot(FormConfig c) {
         Map<Long, String> roles = teams.activeRoles();
+        Map<Long, String> endpoints = programs.endpoints().stream().collect(Collectors.toMap(Endpoint::id, Endpoint::name));
         return Map.of("name", c.name(), "numberPattern", c.numberPattern(), "numberReset", c.numberReset().label(),
                 "fields", c.fields().stream().map(f -> f.label() + "（" + f.dataType().label() + "，" + switch (f.requiredAt()) {
                     case CREATE -> "建立時必填";
@@ -303,6 +321,7 @@ class FormTypeService {
                         + "（" + t.event().label()
                         + (t.teamRoleId() == null ? "" : "，" + Objects.requireNonNullElse(roles.get(t.teamRoleId()), "已停用的角色"))
                         + "）").toList(),
-                "actions", c.actions().stream().map(a -> a.event().label() + "：" + a.handler()).toList());
+                "actions", c.actions().stream().map(a -> a.event().label() + "："
+                        + (a.endpointId() == null ? a.handler() : "呼叫「" + endpoints.get(a.endpointId()) + "」")).toList());
     }
 }

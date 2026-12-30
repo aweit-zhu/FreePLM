@@ -102,8 +102,11 @@ public record FormConfig(
         }
     }
 
-    /** handler 為已註冊的內建動作代碼；settings 為傳給動作的參數。 */
-    public record Action(@NotNull ActionEvent event, @NotBlank @Size(max = 50) String handler, Map<String, Object> settings,
+    /**
+     * handler 為已註冊的內建動作代碼，endpointId 為已登記的外部程式，恰填一個。settings 為傳給內建動作的參數。
+     * 外部呼叫在事件完成後於背景送出，不影響單據。
+     */
+    public record Action(@NotNull ActionEvent event, @Size(max = 50) String handler, Long endpointId, Map<String, Object> settings,
             Boolean locked) {
 
         public Action {

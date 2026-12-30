@@ -21,6 +21,15 @@ interface LifecycleMapper {
             """)
     List<Phase> findActivePhases(@Param("kind") TeamSubject.Kind kind);
 
+    /** 既有產品或專案目前所在的階段。 */
+    @Select(PHASE + """
+            JOIN lifecycle_template t ON t.id = p.template_id
+            WHERE t.subject = #{kind} AND (EXISTS (SELECT 1 FROM product x WHERE x.phase_id = p.id)
+                                           OR EXISTS (SELECT 1 FROM project x WHERE x.phase_id = p.id))
+            ORDER BY t.version_no DESC, p.sort_order
+            """)
+    List<Phase> findOccupiedPhases(@Param("kind") TeamSubject.Kind kind);
+
     /** 與指定階段屬於同一份設定的所有階段。 */
     @Select(PHASE + """
             WHERE p.template_id = (SELECT template_id FROM lifecycle_phase WHERE id = #{phaseId}) ORDER BY p.sort_order

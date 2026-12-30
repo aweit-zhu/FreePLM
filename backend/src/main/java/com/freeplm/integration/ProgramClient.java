@@ -33,8 +33,20 @@ public class ProgramClient {
 
     /** 沒有得到可用的結果；message 顯示給管理員。 */
     public static class ProgramException extends Exception {
+        private final Integer statusCode;
+
         ProgramException(String message) {
+            this(message, null);
+        }
+
+        ProgramException(String message, Integer statusCode) {
             super(message);
+            this.statusCode = statusCode;
+        }
+
+        /** 對方回覆的 HTTP 狀態碼，沒有收到回覆時為 null。 */
+        public Integer statusCode() {
+            return statusCode;
         }
     }
 
@@ -78,15 +90,15 @@ public class ProgramClient {
 
     /** 呼叫外部程式並讀取結果。 */
     public ProgramResponse call(long endpointId, ProgramRequest request) throws ProgramException {
-        return parse(send(endpointId, request));
+        return parse(send(endpointId, request).body());
     }
 
-    /** 送出後不等待結果，由對方稍後回呼；對方回覆 2xx 代表已收到。 */
-    public void notify(long endpointId, ProgramRequest request) throws ProgramException {
-        send(endpointId, request);
+    /** 送出後不讀取結果；對方回覆 2xx 代表已收到，傳回狀態碼。 */
+    public int notify(long endpointId, ProgramRequest request) throws ProgramException {
+        return send(endpointId, request).statusCode();
     }
 
-    private byte[] send(long endpointId, ProgramRequest request) throws ProgramException {
+    private HttpResponse<byte[]> send(long endpointId, ProgramRequest request) throws ProgramException {
         EndpointRow endpoint = service.connection(endpointId);
         if (!endpoint.active()) {
             throw new ProgramException("外部程式「" + endpoint.name() + "」已停用");
@@ -116,9 +128,9 @@ public class ProgramClient {
             throw new ProgramException("系統正在停止");
         }
         if (response.statusCode() / 100 != 2) {
-            throw new ProgramException("外部程式回覆錯誤（HTTP " + response.statusCode() + "）");
+            throw new ProgramException("外部程式回覆錯誤（HTTP " + response.statusCode() + "）", response.statusCode());
         }
-        return response.body();
+        return response;
     }
 
     /** 讀取結果，內容不符合約定時視為錯誤。 */

@@ -1060,3 +1060,141 @@ export interface FlowOptions {
   builtins: { code: string; label: string; outputs: ProgramOutput[] }[]
   endpoints: { id: number; name: string; active: boolean; outputs: ProgramOutput[] }[]
 }
+
+export type FormActionEvent = 'SUBMIT' | 'APPROVE' | 'RETURN' | 'REJECT' | 'CLOSE'
+export type FormEvent = 'SUBMIT' | 'APPROVE' | 'RETURN' | 'REJECT' | 'WITHDRAW' | 'CANCEL' | 'MANUAL' | 'SYSTEM'
+export type NumberReset = 'YEARLY' | 'MONTHLY' | 'NEVER'
+
+export interface FormTransition {
+  from: string
+  to: string
+  event: FormEvent
+  /** 只用於手動切換。 */
+  teamRoleId: number | null
+  locked: boolean
+}
+
+/** handler 為內建動作，endpointId 為外部程式，恰有一個。 */
+export interface FormAction {
+  event: FormActionEvent
+  handler: string | null
+  endpointId: number | null
+  settings: Record<string, unknown>
+  locked: boolean
+}
+
+/** 尚未儲存的新屬性沒有 key。 */
+export type FormFieldConfig = Omit<FormField, 'key'> & { key: string | null }
+
+export interface FormConfig {
+  name: string
+  numberPattern: string
+  numberReset: NumberReset
+  fields: FormFieldConfig[]
+  states: FormState[]
+  transitions: FormTransition[]
+  actions: FormAction[]
+}
+
+/** published 為空代表尚未發布；draft 為空代表沒有尚未發布的修改。 */
+export interface FormTypeSettings {
+  id: number
+  code: string
+  builtin: boolean
+  active: boolean
+  published: { versionNo: number; publishedAt: string; config: FormConfig } | null
+  draft: FormConfig | null
+  version: number
+}
+
+export interface FormTypeOptions {
+  handlers: { code: string; label: string; typeCodes: string[] }[]
+  teamRoles: { id: number; label: string }[]
+  endpoints: { id: number; label: string }[]
+}
+
+/** 金鑰只會寫入，不會傳回。 */
+export interface Program {
+  id: number
+  name: string
+  url: string
+  timeoutSeconds: number
+  maxAttempts: number
+  outputs: ProgramOutput[]
+  active: boolean
+  secretConfigured: boolean
+  version: number
+}
+
+export interface ProgramSettings {
+  available: boolean
+  allowedHosts: string[]
+  programs: Program[]
+}
+
+export type DeliveryStatus = 'PENDING' | 'RETRYING' | 'SUCCEEDED' | 'FAILED'
+
+export interface Delivery {
+  id: number
+  /** 重試與重送時不變。 */
+  eventId: string
+  formId: number
+  formNumber: string
+  title: string
+  endpointId: number
+  endpointName: string
+  event: FormActionEvent
+  status: DeliveryStatus
+  attempts: number
+  responseCode: number | null
+  lastError: string | null
+  nextAttemptAt: string | null
+  createdAt: string
+  finishedAt: string | null
+}
+
+export type SubjectKind = 'PRODUCT' | 'PROJECT'
+export type PhaseCategory = 'PLANNING' | 'DEVELOPMENT' | 'PILOT' | 'PRODUCTION' | 'DISCONTINUED' | 'CLOSED'
+
+/** 自動檢查使用 checkCode，人工確認使用 teamRoleId。 */
+export interface GateConfig {
+  kind: 'AUTO' | 'MANUAL'
+  checkCode: string | null
+  description: string
+  teamRoleId: number | null
+  required: boolean
+}
+
+/** 尚未儲存的新階段沒有 code。 */
+export interface PhaseConfig {
+  code: string | null
+  label: string
+  category: PhaseCategory
+  requiresEc: boolean
+  gates: GateConfig[]
+}
+
+export interface LifecycleSetting {
+  kind: SubjectKind
+  published: { versionNo: number; publishedAt: string; config: { phases: PhaseConfig[] } }
+  draft: { phases: PhaseConfig[] } | null
+  draftVersion: number
+  checks: { code: string; label: string }[]
+  teamRoles: { id: number; label: string }[]
+}
+
+export interface TeamRoleSetting {
+  role: {
+    id: number
+    code: string
+    label: string
+    canEdit: boolean
+    canManage: boolean
+    active: boolean
+    builtin: boolean
+    members: number
+    version: number
+  }
+  /** 產品經理與專案經理不能改名、停用或取消管理團隊。 */
+  manager: boolean
+}

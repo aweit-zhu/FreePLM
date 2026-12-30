@@ -1,23 +1,19 @@
 <script setup lang="ts">
-import { useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { ApiError, api } from '@/api/client'
+import { api } from '@/api/client'
 import type { ApprovalFlow, FlowOptions, FlowStep, StepKind } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
 import { formatTime } from '@/utils/audit'
 import { notifyError, notifySuccess } from '@/utils/notify'
+import { useDraftActions } from './drafts'
 import FlowStepCard from './FlowStepCard.vue'
 import { moved, newStep, problemsOf, subjectsOf } from './flows'
 
-const $q = useQuasar()
 const flows = ref<ApprovalFlow[]>([])
 const options = ref<FlowOptions | null>(null)
 const typeId = ref<number | null>(null)
 const steps = ref<FlowStep[]>([])
-/** 發布時由伺服器回報的問題。 */
-const rejected = ref<string[]>([])
-const busy = ref(false)
 const dragging = ref(-1)
 const over = ref(-1)
 
@@ -25,6 +21,7 @@ const flow = computed(() => flows.value.find((f) => f.typeId === typeId.value))
 const saved = computed(() => flow.value?.draft ?? flow.value?.published?.steps ?? [])
 const changed = computed(() => JSON.stringify(steps.value) !== JSON.stringify(saved.value))
 const problems = computed(() => (flow.value && options.value ? problemsOf(flow.value, steps.value, options.value) : []))
+const { busy, rejected, confirm, canLeave, run } = useDraftActions(() => changed.value)
 const typeOptions = computed(() =>
   flows.value.map((f) => ({ value: f.typeId, label: `${f.typeCode} ${f.typeName}${f.published ? '' : '（尚未設定）'}` })),
 )
@@ -39,32 +36,10 @@ function replace(found: ApprovalFlow) {
   reset()
 }
 
-const confirm = (title: string, message: string, ok: string) =>
-  new Promise<boolean>((resolve) =>
-    $q
-      .dialog({ title, message, cancel: { flat: true, label: '返回' }, ok: { label: ok, color: 'primary' } })
-      .onOk(() => resolve(true))
-      .onDismiss(() => resolve(false)),
-  )
-const canLeave = async () => !changed.value || (await confirm('尚未儲存', '離開後，還沒儲存的修改會消失。', '不儲存'))
-
 async function choose(id: number) {
   if (!(await canLeave())) return
   typeId.value = id
   reset()
-}
-
-async function run(action: () => Promise<void>) {
-  busy.value = true
-  rejected.value = []
-  try {
-    await action()
-  } catch (e) {
-    if (e instanceof ApiError && e.errors.length) rejected.value = e.errors.map((p) => p.message)
-    else notifyError(e)
-  } finally {
-    busy.value = false
-  }
 }
 
 const path = () => `/settings/approval-flows/${typeId.value}`

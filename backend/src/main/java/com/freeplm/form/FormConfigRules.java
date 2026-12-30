@@ -13,7 +13,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 
 /** 發布前的完整檢查，一次列出所有問題。 */
@@ -30,7 +32,8 @@ final class FormConfigRules {
     private FormConfigRules() {
     }
 
-    static List<FieldError> check(FormConfig config, Set<Long> teamRoles, Predicate<String> handlerExists) {
+    static List<FieldError> check(FormConfig config, Set<Long> teamRoles, Predicate<String> handlerExists,
+            LongPredicate endpointActive) {
         FormConfigRules rules = new FormConfigRules();
         String problem = NumberPattern.problem(config.numberPattern(), config.numberReset());
         if (problem != null) {
@@ -39,7 +42,7 @@ final class FormConfigRules {
         rules.fields(config.fields());
         rules.states(config.states());
         rules.transitions(config, teamRoles);
-        rules.actions(config.actions(), handlerExists);
+        rules.actions(config.actions(), handlerExists, endpointActive);
         return rules.errors;
     }
 
@@ -75,7 +78,8 @@ final class FormConfigRules {
     }
 
     static boolean same(Action a, Action b) {
-        return a.event() == b.event() && a.handler().equals(b.handler()) && a.settings().equals(b.settings());
+        return a.event() == b.event() && Objects.equals(a.handler(), b.handler())
+                && Objects.equals(a.endpointId(), b.endpointId()) && a.settings().equals(b.settings());
     }
 
     private void fields(List<Field> fields) {
@@ -182,10 +186,19 @@ final class FormConfigRules {
         missing.forEach(e -> add("transitions", "transition_required", "缺少「" + e.label() + "」的狀態切換"));
     }
 
-    private void actions(List<Action> actions, Predicate<String> handlerExists) {
+    private void actions(List<Action> actions, Predicate<String> handlerExists, LongPredicate endpointActive) {
+        Set<List<Object>> calls = new HashSet<>();
         for (int i = 0; i < actions.size(); i++) {
             Action a = actions.get(i);
-            if (!a.locked() && !handlerExists.test(a.handler())) {
+            if ((a.handler() == null) == (a.endpointId() == null)) {
+                add("actions[" + i + "]", "action_required", "「" + a.event().label() + "」的動作沒有選擇要執行的內容");
+            } else if (a.endpointId() != null) {
+                if (!endpointActive.test(a.endpointId())) {
+                    add("actions[" + i + "].endpointId", "endpoint_unavailable", "「" + a.event().label() + "」呼叫的外部程式不存在或已停用");
+                } else if (!calls.add(List.of(a.event(), a.endpointId()))) {
+                    add("actions[" + i + "].endpointId", "duplicate_call", "「" + a.event().label() + "」重複呼叫同一個外部程式");
+                }
+            } else if (!a.locked() && !handlerExists.test(a.handler())) {
                 add("actions[" + i + "].handler", "handler_not_found", "沒有內建動作 " + a.handler() + "，或不適用於這種單據");
             }
         }

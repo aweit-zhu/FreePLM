@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 @Component
 class FormActions {
 
-    record HandlerInfo(String code, String label) {
+    /** typeCodes 為可以使用的單據類型。 */
+    record HandlerInfo(String code, String label, List<String> typeCodes) {
     }
 
     private final Map<String, FormActionHandler> handlers;
@@ -25,8 +26,9 @@ class FormActions {
         return handlers.containsKey(code) && handlers.get(code).supports(typeCode);
     }
 
-    List<HandlerInfo> list() {
-        return handlers.values().stream().map(h -> new HandlerInfo(h.code(), h.label()))
+    List<HandlerInfo> list(List<String> typeCodes) {
+        return handlers.values().stream().map(h -> new HandlerInfo(h.code(), h.label(),
+                        typeCodes.stream().filter(h::supports).toList()))
                 .sorted(java.util.Comparator.comparing(HandlerInfo::code)).toList();
     }
 

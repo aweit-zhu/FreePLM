@@ -1,7 +1,9 @@
 package com.freeplm.lifecycle;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,9 +29,12 @@ public class LifecycleService {
         this.mapper = mapper;
     }
 
-    /** 目前使用中設定的階段，供清單篩選。 */
-    public List<Phase> activePhases(TeamSubject.Kind kind) {
-        return mapper.findActivePhases(kind);
+    /** 供清單篩選的階段：使用中的設定，加上既有產品或專案仍停留、但新設定已沒有的階段。 */
+    public List<Phase> filterPhases(TeamSubject.Kind kind) {
+        Map<String, Phase> phases = new LinkedHashMap<>();
+        mapper.findActivePhases(kind).forEach(p -> phases.put(p.code(), p));
+        mapper.findOccupiedPhases(kind).forEach(p -> phases.putIfAbsent(p.code(), p));
+        return List.copyOf(phases.values());
     }
 
     /** 新建立的產品或專案所在的階段。 */

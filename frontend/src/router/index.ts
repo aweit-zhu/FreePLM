@@ -95,6 +95,27 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             meta: { title: '自訂屬性', permission: 'setting.attribute' },
           },
           {
+            path: 'settings/form-types',
+            component: () => import('@/pages/settings/FormTypesPage.vue'),
+            meta: { title: '單據類型', permission: 'setting.form_type' },
+          },
+          {
+            path: 'settings/form-types/:id(\\d+)',
+            component: () => import('@/pages/settings/FormTypePage.vue'),
+            props: (route) => ({ id: Number(route.params.id) }),
+            meta: { title: '單據類型', permission: 'setting.form_type' },
+          },
+          {
+            path: 'settings/lifecycle',
+            component: () => import('@/pages/settings/LifecyclePage.vue'),
+            meta: { title: '生命週期與團隊角色', permission: 'setting.lifecycle' },
+          },
+          {
+            path: 'settings/programs',
+            component: () => import('@/pages/settings/ProgramsPage.vue'),
+            meta: { title: '外部程式', permission: 'setting.program' },
+          },
+          {
             path: 'settings/flows',
             component: () => import('@/pages/settings/FlowsPage.vue'),
             meta: { title: '簽核流程', permission: 'setting.workflow' },

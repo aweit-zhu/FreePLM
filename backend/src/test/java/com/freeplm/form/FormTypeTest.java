@@ -53,7 +53,7 @@ class FormTypeTest extends FormFixture {
                     .param(type.path("id").asLong()).query(Long.class).single());
             assertThat(config.states()).extracting(FormConfig.State::label).as(code).containsExactlyElementsOf(labels);
             // 內建設定本身也須通過發布檢查
-            assertThat(FormConfigRules.check(config, Set.of(), h -> false)).as(code).isEmpty();
+            assertThat(FormConfigRules.check(config, Set.of(), h -> false, e -> false)).as(code).isEmpty();
         });
         assertThat(builtin("ECR").path("published").path("config").path("fields")).hasSize(9);
     }

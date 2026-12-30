@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -35,15 +34,17 @@ public class FormLifecycle {
     private final FormAttributes attributes;
     private final FormContents contents;
     private final FormActions actions;
+    private final FormCalls calls;
     private final AuditService audit;
 
     FormLifecycle(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormContents contents,
-            FormActions actions, AuditService audit) {
+            FormActions actions, FormCalls calls, AuditService audit) {
         this.mapper = mapper;
         this.types = types;
         this.attributes = attributes;
         this.contents = contents;
         this.actions = actions;
+        this.calls = calls;
         this.audit = audit;
     }
 
@@ -75,9 +76,10 @@ public class FormLifecycle {
                 e.onClosed(formId, target.category(), actorId);
             }
         });
-        actionsOf(event, target).forEach(e -> {
+        List<ActionEvent> events = actionsOf(event, target);
+        events.forEach(e -> {
             for (Action a : config.actions()) {
-                if (a.event() == e) {
+                if (a.event() == e && a.handler() != null) {
                     actions.run(a.handler(), new FormContext(formId, form.typeCode(), form.ownerId(), actorId, a.settings()));
                 }
             }
@@ -85,9 +87,12 @@ public class FormLifecycle {
         mapper.updateState(formId, target.code(), target.category().closed(), event == FormEvent.CANCEL ? reason : null, actorId);
         audit.record(actorId, AuditAction.STATE_CHANGED, target(form), Map.of("state", form.stateLabel()),
                 Map.of("state", target.label()), reason);
+        // 在狀態更新後排入，送出的內容為完成後的單據
+        events.forEach(e -> config.actions().stream().filter(a -> a.event() == e && a.endpointId() != null)
+                .forEach(a -> calls.enqueue(a.endpointId(), formId, e)));
     }
 
-    private static Stream<ActionEvent> actionsOf(FormEvent event, State target) {
+    private static List<ActionEvent> actionsOf(FormEvent event, State target) {
         List<ActionEvent> result = new ArrayList<>();
         switch (event) {
             case SUBMIT -> result.add(ActionEvent.SUBMIT);
@@ -101,7 +106,7 @@ public class FormLifecycle {
         if (target.category() == StateCategory.COMPLETED) {
             result.add(ActionEvent.CLOSE);
         }
-        return result.stream();
+        return result;
     }
 
     private void requireComplete(FormRow form, FormConfig config) {

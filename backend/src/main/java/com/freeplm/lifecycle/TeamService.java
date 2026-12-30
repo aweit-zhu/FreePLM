@@ -85,6 +85,11 @@ public class TeamService implements UnfinishedWorkProvider, UserTeamProvider {
         return mapper.findRoles().stream().filter(TeamRole::active).collect(Collectors.toMap(TeamRole::id, TeamRole::label));
     }
 
+    /** 啟用中且適用於此類團隊的角色與名稱。 */
+    public Map<Long, String> activeRoles(Kind kind) {
+        return assignableRoles(kind).stream().collect(Collectors.toMap(TeamRole::id, TeamRole::label));
+    }
+
     /** 建立產品或專案時指派第一位經理。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void assignFirstManager(TeamSubject team, long userId, long actorId) {
