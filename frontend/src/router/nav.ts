@@ -9,6 +9,7 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { label: '首頁', icon: 'home', to: '/' },
+  { label: '我的簽核', icon: 'task_alt', to: '/approvals' },
   {
     label: '工程資料',
     icon: 'precision_manufacturing',
@@ -33,6 +34,7 @@ export const NAV: NavItem[] = [
       { label: '角色與權限', icon: 'admin_panel_settings', to: '/settings/roles', permission: 'access.manage' },
       { label: '分類與單位', icon: 'category', to: '/settings/master-data', permission: 'setting.master_data' },
       { label: '自訂屬性', icon: 'playlist_add', to: '/settings/attributes', permission: 'setting.attribute' },
+      { label: '簽核流程', icon: 'route', to: '/settings/flows', permission: 'setting.workflow' },
       { label: '儲存位置', icon: 'storage', to: '/settings/storage', permission: 'setting.storage' },
       { label: '稽核紀錄', icon: 'history', to: '/settings/audit', permission: 'audit.view' },
     ],

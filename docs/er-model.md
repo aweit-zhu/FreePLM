@@ -2,7 +2,7 @@
 
 <!-- 此檔案由 docs/diagrams/build.mjs 產生，請勿直接修改 -->
 
-共 70 張資料表，依功能分為 11 組，目前已建立 47 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
+共 70 張資料表，依功能分為 11 組，目前已建立 56 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
 
 - 綠色是已建立的資料表，藍色是規劃中的資料表。點選圖片可以放大。
 - 連線由上層資料表連到下層的外鍵欄位；右端分岔表示多筆，直線表示最多一筆。
@@ -139,7 +139,7 @@
 | `form_action` | 流程動作 | 已建立 |
 | `form` | 所有單據的共用主檔 | 已建立 |
 | `form_attachment` | 單據附件 | 已建立 |
-| `webhook_endpoint` | 已登記的外部程式 | 規劃中 |
+| `webhook_endpoint` | 已登記的外部程式 | 已建立 |
 | `webhook_delivery` | 外部呼叫紀錄 | 規劃中 |
 
 ## 簽核
@@ -154,14 +154,14 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `approval_template` | 簽核流程 | 規劃中 |
-| `approval_template_step` | 流程關卡 | 規劃中 |
-| `approval_step_assignee` | 關卡簽核人設定 | 規劃中 |
-| `approval_instance` | 每次送簽 | 規劃中 |
-| `approval_step` | 送簽時的關卡快照 | 規劃中 |
-| `program_call` | 程式關卡的呼叫紀錄 | 規劃中 |
-| `approval_task` | 個人待簽 | 規劃中 |
-| `approval_delegation` | 代理設定 | 規劃中 |
+| `approval_template` | 簽核流程 | 已建立 |
+| `approval_template_step` | 流程關卡 | 已建立 |
+| `approval_step_assignee` | 關卡簽核人設定 | 已建立 |
+| `approval_instance` | 每次送簽 | 已建立 |
+| `approval_step` | 送簽時的關卡快照 | 已建立 |
+| `program_call` | 程式關卡的呼叫紀錄 | 已建立 |
+| `approval_task` | 個人待簽 | 已建立 |
+| `approval_delegation` | 代理設定 | 已建立 |
 
 ## 搜尋
 

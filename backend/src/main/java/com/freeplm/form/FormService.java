@@ -83,13 +83,14 @@ class FormService implements UnfinishedWorkProvider {
     private final FormLifecycle lifecycle;
     private final TeamService teams;
     private final PermissionHolders holders;
+    private final FormApprovals approvals;
     private final StoredFiles files;
     private final NumberSequence numbers;
     private final AuditService audit;
     private final SearchIndex search;
 
     FormService(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormLifecycle lifecycle,
-            TeamService teams, PermissionHolders holders, StoredFiles files, NumberSequence numbers, AuditService audit,
+            TeamService teams, PermissionHolders holders, FormApprovals approvals, StoredFiles files, NumberSequence numbers, AuditService audit,
             SearchIndex search) {
         this.mapper = mapper;
         this.types = types;
@@ -97,6 +98,7 @@ class FormService implements UnfinishedWorkProvider {
         this.lifecycle = lifecycle;
         this.teams = teams;
         this.holders = holders;
+        this.approvals = approvals;
         this.files = files;
         this.numbers = numbers;
         this.audit = audit;
@@ -255,6 +257,7 @@ class FormService implements UnfinishedWorkProvider {
         if (permission == null || !holders.holds(userId, permission)) {
             throw ApiException.invalid("userId", "permission_required", person.displayName() + " 沒有建立這種單據的權限");
         }
+        approvals.checkTransfer(id, userId);
         mapper.updateOwner(id, userId, me.id());
         audit.record(me.id(), AuditAction.FORM_TRANSFERRED, FormLifecycle.target(form), Map.of("owner", form.ownerName()),
                 Map.of("owner", person.displayName()), reason.strip());

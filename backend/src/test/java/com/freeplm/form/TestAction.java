@@ -6,9 +6,9 @@ import org.springframework.stereotype.Component;
 
 /** 測試用的內建動作：在單據留言，並可依設定在寫入後失敗。 */
 @Component
-class TestAction implements FormActionHandler {
+public class TestAction implements FormActionHandler {
 
-    static final String CODE = "TEST";
+    public static final String CODE = "TEST";
 
     private final JdbcClient jdbc;
 

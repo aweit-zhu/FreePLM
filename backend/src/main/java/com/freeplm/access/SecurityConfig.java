@@ -25,7 +25,8 @@ class SecurityConfig {
         csrfTokens.setCookieCustomizer(c -> c.secure(properties.cookieSecure()).sameSite("Lax").path("/"));
         return http
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(c -> c.spa().csrfTokenRepository(csrfTokens))
+                // 外部程式的回呼以簽章驗證，不使用 Cookie
+                .csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers("/api/program-callbacks/*"))
                 .formLogin(f -> f.disable())
                 .httpBasic(b -> b.disable())
                 .logout(l -> l.disable())
@@ -33,7 +34,7 @@ class SecurityConfig {
                 .addFilterBefore(new TokenFilter(auth, problems), AuthorizationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/auth/login", "/actuator/health/**", "/api/openapi/**", "/api/docs/**",
-                                "/api/swagger-ui/**", "/error")
+                                "/api/swagger-ui/**", "/api/program-callbacks/*", "/error")
                         .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e

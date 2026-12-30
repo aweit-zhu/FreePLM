@@ -3,6 +3,7 @@ package com.freeplm;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.freeplm.access.TestUsers;
+import com.freeplm.integration.ProgramServer;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -62,6 +63,10 @@ public abstract class IntegrationTest {
         registry.add("FREEPLM_DB_OWNER_PASSWORD", () -> "owner-test");
         registry.add("FREEPLM_DB_APP_PASSWORD", () -> "app-test");
         registry.add("FREEPLM_STORAGE_PATHS", () -> STORAGE_A + "," + STORAGE_B + "," + NOT_MOUNTED);
+        registry.add("FREEPLM_PROGRAM_HOSTS", ProgramServer::host);
+        registry.add("FREEPLM_SECRET_KEY", () -> "test-program-key-0123456789-abcdef");
+        registry.add("freeplm.program.poll-interval", () -> "100ms");
+        registry.add("freeplm.program.retry-delay", () -> "200ms");
         registry.add("FREEPLM_JWT_SECRET", () -> "test-secret-0123456789-0123456789-abcdef");
         registry.add("FREEPLM_ADMIN_PASSWORD", () -> "initial-admin");
     }

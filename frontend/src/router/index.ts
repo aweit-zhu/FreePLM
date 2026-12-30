@@ -44,6 +44,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             props: (r) => ({ kind: 'PROJECT', id: Number(r.params.id) }),
             meta: { title: '專案' },
           },
+          { path: 'approvals', component: () => import('@/pages/approvals/InboxPage.vue'), meta: { title: '我的簽核' } },
           { path: 'search', component: () => import('@/pages/search/SearchPage.vue'), meta: { title: '搜尋' } },
           { path: 'parts', component: () => import('@/pages/parts/PartListPage.vue'), meta: { title: '零件' } },
           {
@@ -70,7 +71,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'forms/:id(\\d+)',
             component: () => import('@/pages/forms/FormPage.vue'),
-            props: (r) => ({ id: Number(r.params.id) }),
+            props: (r) => ({ id: Number(r.params.id), openTab: r.query.tab === 'approval' ? 'approval' : undefined }),
             meta: { title: '單據' },
           },
           {
@@ -92,6 +93,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             path: 'settings/attributes',
             component: () => import('@/pages/settings/AttributesPage.vue'),
             meta: { title: '自訂屬性', permission: 'setting.attribute' },
+          },
+          {
+            path: 'settings/flows',
+            component: () => import('@/pages/settings/FlowsPage.vue'),
+            meta: { title: '簽核流程', permission: 'setting.workflow' },
           },
           {
             path: 'settings/storage',

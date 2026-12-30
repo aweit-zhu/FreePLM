@@ -684,3 +684,182 @@ export interface FormComment {
   body: string
   createdAt: string
 }
+
+// ---- 簽核 ----
+
+export type ProgramResult = 'PASS' | 'ADD_APPROVAL' | 'RETURN' | 'REJECT'
+export type StepKind = 'MANUAL' | 'PROGRAM'
+export type StepMode = 'ANY' | 'ALL'
+
+export interface PendingTask {
+  taskId: number
+  formId: number
+  formNumber: string
+  title: string
+  typeName: string
+  ownerName: string
+  stepName: string
+  /** 被代理人的姓名，自己的任務為 null。 */
+  delegator: string | null
+  startedAt: string
+  dueDate: string
+  overdue: boolean
+}
+
+export interface ProgramError {
+  stepId: number
+  formId: number
+  formNumber: string
+  title: string
+  typeName: string
+  ownerName: string
+  stepName: string
+  note: string
+}
+
+export interface ApprovalInbox {
+  tasks: PendingTask[]
+  programErrors: ProgramError[]
+}
+
+export type TaskStatus = 'WAITING' | 'PENDING' | 'APPROVED' | 'RETURNED' | 'REJECTED' | 'CANCELLED' | 'REASSIGNED'
+
+export interface ApprovalTask {
+  id: number
+  assigneeId: number
+  assigneeName: string
+  assigneeActive: boolean
+  status: TaskStatus
+  actedBy: number | null
+  actedByName: string | null
+  actedAt: string | null
+  comment: string | null
+  reassignedFromId: number | null
+  reassignReason: string | null
+}
+
+export interface ProgramCall {
+  status: 'PENDING' | 'RETRYING' | 'WAITING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED'
+  result: ProgramResult | null
+  message: string | null
+  outputs: { label: string; value: string }[]
+  attempts: number
+  createdAt: string
+  respondedAt: string | null
+  resolvedBy: string | null
+  resolveReason: string | null
+  lastError: string | null
+}
+
+export type StepStatus = 'WAITING' | 'ACTIVE' | 'PASSED' | 'SKIPPED' | 'ERROR' | 'STOPPED'
+
+export interface ApprovalStep {
+  id: number
+  stepNo: number
+  name: string
+  kind: StepKind
+  mode: StepMode | null
+  program: string | null
+  status: StepStatus
+  note: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  dueDate: string | null
+  overdue: boolean
+  tasks: ApprovalTask[]
+  calls: ProgramCall[]
+}
+
+export interface ApprovalRound {
+  roundNo: number
+  status: 'IN_PROGRESS' | 'APPROVED' | 'RETURNED' | 'REJECTED' | 'WITHDRAWN'
+  applicantName: string
+  submittedAt: string
+  finishedAt: string | null
+  steps: ApprovalStep[]
+}
+
+export interface MyTask {
+  id: number
+  stepName: string
+  delegator: string | null
+}
+
+export interface FormApproval {
+  canSubmit: boolean
+  canWithdraw: boolean
+  canReassign: boolean
+  canRetry: boolean
+  canResolve: boolean
+  tasks: MyTask[]
+  rounds: ApprovalRound[]
+}
+
+export interface Delegation {
+  id: number
+  delegatorName: string
+  delegateName: string
+  startDate: string
+  endDate: string
+}
+
+export interface Delegations {
+  mine: Delegation[]
+  forMe: Delegation[]
+}
+
+// ---- 簽核流程設定 ----
+
+export type RuleSource = 'FIELD' | 'FACT' | 'ADD_APPROVAL' | 'OUTPUT'
+export type RuleOperator = 'EQ' | 'NE' | 'GT' | 'GE' | 'LT' | 'LE' | 'CONTAINS' | 'EMPTY' | 'NOT_EMPTY'
+
+export interface FlowRule {
+  source: RuleSource
+  step: string | null
+  key: string | null
+  operator: RuleOperator | null
+  value: string | null
+}
+
+export interface FlowAssignee {
+  teamRoleId: number | null
+  userId: number | null
+  userName: string | null
+}
+
+export interface FlowStep {
+  key: string
+  name: string
+  kind: StepKind
+  mode: StepMode | null
+  assignees: FlowAssignee[]
+  handler: string | null
+  endpointId: number | null
+  waitMode: 'IMMEDIATE' | 'CALLBACK' | null
+  dueDays: number
+  condition: { match: 'ALL' | 'ANY'; rules: FlowRule[] } | null
+}
+
+export interface ApprovalFlow {
+  typeId: number
+  typeCode: string
+  typeName: string
+  typeActive: boolean
+  published: { versionNo: number; publishedAt: string; steps: FlowStep[] } | null
+  draft: FlowStep[] | null
+  draftVersion: number
+  fields: FormField[]
+  facts: { key: string; label: string }[]
+}
+
+export interface ProgramOutput {
+  key: string
+  label: string
+  type: 'NUMBER' | 'TEXT' | 'BOOLEAN'
+}
+
+export interface FlowOptions {
+  teamRoles: { id: number; label: string }[]
+  builtins: { code: string; label: string; outputs: ProgramOutput[] }[]
+  endpoints: { id: number; name: string; active: boolean; outputs: ProgramOutput[] }[]
+}

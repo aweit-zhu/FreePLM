@@ -63,6 +63,12 @@ public class TeamService implements UnfinishedWorkProvider, UserTeamProvider {
                 .anyMatch(m -> m.leftOn() == null && m.userId() == userId && m.teamRoleId() == roleId);
     }
 
+    /** 團隊中目前擔任指定角色、且帳號啟用中的人員。 */
+    public List<Long> activeHolders(TeamSubject team, long roleId) {
+        return mapper.findMembers(team).stream().filter(m -> m.leftOn() == null && m.userActive() && m.teamRoleId() == roleId)
+                .map(Member::userId).toList();
+    }
+
     /** 啟用中的團隊角色與名稱。 */
     public Map<Long, String> activeRoles() {
         return mapper.findRoles().stream().filter(TeamRole::active).collect(Collectors.toMap(TeamRole::id, TeamRole::label));

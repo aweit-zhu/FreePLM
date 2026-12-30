@@ -2,10 +2,12 @@
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
 import { ApiError, api } from '@/api/client'
-import type { FormAttachment, FormDetail, FormState, StoredFile } from '@/api/types'
+import type { FormApproval, FormAttachment, FormDetail, FormState, StoredFile } from '@/api/types'
 import AuditHistory from '@/components/AuditHistory.vue'
 import FileTable from '@/components/FileTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import ApprovalTimeline from '@/pages/approvals/ApprovalTimeline.vue'
+import DecisionPanel from '@/pages/approvals/DecisionPanel.vue'
 import MessagePage from '@/pages/MessagePage.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatTime } from '@/utils/audit'
@@ -16,16 +18,19 @@ import FormStateBadge from './FormStateBadge.vue'
 import TransferDialog from './TransferDialog.vue'
 import { REFERENCES, attachmentFields, inputFields } from './forms'
 
-const props = defineProps<{ id: number }>()
+const props = defineProps<{ id: number; openTab?: string }>()
 const $q = useQuasar()
 const auth = useAuthStore()
 const detail = ref<FormDetail | null>(null)
+const approval = ref<FormApproval | null>(null)
 const missing = ref(false)
-const tab = ref('info')
+const tab = ref(props.openTab ?? 'info')
 const editing = ref(false)
 const transferring = ref(false)
 /** 正在上傳或移除附件的區塊；一般附件為空白。 */
 const uploading = ref<string | null>(null)
+/** 無法送簽的原因。 */
+const problems = ref<string[]>([])
 /** 每次異動後重新載入歷程。 */
 const loaded = ref(0)
 
@@ -45,7 +50,12 @@ const filesOf = (key: string) => detail.value!.attachments.filter((a) => (a.fiel
 
 async function load() {
   try {
-    show(await api.get<FormDetail>(`/forms/${props.id}`))
+    const [found, progress] = await Promise.all([
+      api.get<FormDetail>(`/forms/${props.id}`),
+      api.get<FormApproval>(`/forms/${props.id}/approval`),
+    ])
+    approval.value = progress
+    show(found)
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) missing.value = true
     else notifyError(e)
@@ -56,6 +66,31 @@ function show(found: FormDetail) {
   detail.value = found
   loaded.value++
 }
+
+/** 送簽與撤回。缺少多項內容時一次列出。 */
+function changeApproval(action: 'submit' | 'withdraw', title: string, message: string, done: string) {
+  $q.dialog({
+    title,
+    message,
+    cancel: { flat: true, label: '返回' },
+    ok: { label: '確定', color: 'primary' },
+  }).onOk(async () => {
+    try {
+      await api.post(`/forms/${props.id}/${action}`)
+      notifySuccess(done)
+    } catch (e) {
+      if (e instanceof ApiError && e.errors.length) problems.value = e.errors.map((p) => p.message)
+      else notifyError(e)
+    }
+    await load()
+  })
+}
+const submit = () => {
+  problems.value = []
+  changeApproval('submit', `送簽 ${form.value.formNumber}`, '送簽後，在完成、退回或撤回之前不能修改內容。', '已送簽')
+}
+const withdraw = () =>
+  changeApproval('withdraw', `撤回 ${form.value.formNumber}`, '撤回後單據回到草稿，再次送簽時會從第一關重新開始。', '已撤回')
 
 function cancel() {
   $q.dialog({
@@ -79,8 +114,9 @@ function changeState(state: FormState) {
 
 async function act(action: string, body: unknown, message: string) {
   try {
-    show(await api.post<FormDetail>(`/forms/${props.id}/${action}`, body))
+    await api.post(`/forms/${props.id}/${action}`, body)
     notifySuccess(message)
+    await load()
   } catch (e) {
     notifyError(e)
   }
@@ -118,7 +154,9 @@ onMounted(load)
       <div class="q-gutter-sm">
         <q-btn v-if="canTransfer" outline color="primary" label="移交" @click="transferring = true" />
         <q-btn v-if="detail.canCancel" outline color="negative" label="取消單據" @click="cancel" />
-        <q-btn v-if="detail.canEdit" color="primary" icon="edit" label="編輯" @click="editing = true" />
+        <q-btn v-if="approval?.canWithdraw" outline color="primary" label="撤回" @click="withdraw" />
+        <q-btn v-if="detail.canEdit" outline color="primary" icon="edit" label="編輯" @click="editing = true" />
+        <q-btn v-if="approval?.canSubmit" color="primary" icon="send" label="送簽" @click="submit" />
         <q-btn
           v-for="s in detail.manualStates"
           :key="s.code"
@@ -128,9 +166,17 @@ onMounted(load)
         />
       </div>
     </page-header>
+    <q-banner v-if="problems.length" class="bg-red-1 text-negative q-mb-md" rounded role="alert">
+      無法送簽：
+      <ul class="q-my-none q-pl-lg">
+        <li v-for="p in problems" :key="p">{{ p }}</li>
+      </ul>
+    </q-banner>
+    <decision-panel v-if="approval?.tasks.length" :tasks="approval.tasks" @decided="load" />
     <q-card flat bordered>
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="內容與附件" />
+        <q-tab name="approval" label="簽核" />
         <q-tab name="comments" label="留言" />
         <q-tab name="history" label="異動歷程" />
       </q-tabs>
@@ -176,6 +222,7 @@ onMounted(load)
             @remove="remove(g.key, $event)"
           />
         </q-tab-panel>
+        <q-tab-panel name="approval"><approval-timeline v-if="approval" :approval="approval" @changed="load" /></q-tab-panel>
         <q-tab-panel name="comments"><comment-panel :form-id="id" /></q-tab-panel>
         <q-tab-panel name="history"><audit-history :key="loaded" subject-type="FORM" :subject-id="id" /></q-tab-panel>
       </q-tab-panels>

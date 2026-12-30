@@ -69,7 +69,7 @@ public record FormConfig(
         }
 
         /** 內容存在 form.attributes 的屬性；內建欄位與附件另外儲存。 */
-        boolean stored() {
+        public boolean stored() {
             return !locked && dataType != FieldType.ATTACHMENT;
         }
     }

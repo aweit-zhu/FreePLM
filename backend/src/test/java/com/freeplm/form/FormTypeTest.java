@@ -177,6 +177,25 @@ class FormTypeTest extends FormFixture {
     }
 
     @Test
+    void publishRequiresApprovalFlow() {
+        long id = created(admin.post("/api/settings/form-types", Map.of("code", unique("T"), "name", "沒有流程"))).path("id").asLong();
+        assertThat(errorFields(publish(id))).containsExactly("approvalFlow");
+        publishFlow(id, manual("主管", "ANY", role("RD_LEAD")));
+        assertThat(publish(id).status()).isEqualTo(200);
+    }
+
+    @Test
+    void cannotRemoveFieldUsedByApprovalFlow() {
+        long id = publishedType(field("數量", "NUMBER"));
+        Map<String, Object> extra = manual("加簽", "ANY", role("QA_REP"));
+        extra.put("condition", Map.of("match", "ALL", "rules",
+                List.of(Map.of("source", "FIELD", "key", key(id, "數量"), "operator", "GT", "value", "5"))));
+        publishFlow(id, manual("主管", "ANY", role("RD_LEAD")), extra);
+        saveDraft(id, c -> items(c, "fields").clear());
+        assertThat(messages(publish(id))).singleElement().asString().contains("加簽", "單據沒有的屬性");
+    }
+
+    @Test
     void discardsDraft() {
         long id = publishedType();
         saveDraft(id, c -> c.put("name", "改名"));
@@ -217,10 +236,6 @@ class FormTypeTest extends FormFixture {
         assertThat(messages(publish(id))).anyMatch(m -> m.contains("「草稿 → 已核准」不能使用「手動」"))
                 .anyMatch(m -> m.contains("須指定可操作的團隊角色")).anyMatch(m -> m.contains("「取消」切換重複"))
                 .anyMatch(m -> m.contains("不存在的狀態"));
-    }
-
-    private long role(String code) {
-        return jdbc.sql("SELECT id FROM team_role WHERE code = ?").param(code).query(Long.class).single();
     }
 
     // ---- 編號 ----

@@ -17,8 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 
-/** 單據測試共用的操作。送簽與核准的端點於簽核引擎實作，這裡直接執行狀態切換。 */
-abstract class FormFixture extends PartFixture {
+/** 單據測試共用的操作。這裡直接執行狀態切換，不經過簽核。 */
+public abstract class FormFixture extends PartFixture {
 
     @Autowired
     protected FormLifecycle lifecycle;
@@ -27,7 +27,7 @@ abstract class FormFixture extends PartFixture {
     protected long productId;
 
     @BeforeEach
-    void setUpForm() {
+    protected void setUpForm() {
         productId = product(engineer);
     }
 
@@ -40,8 +40,45 @@ abstract class FormFixture extends PartFixture {
         return field(label, type, "OPTIONAL", Map.of());
     }
 
+    /** 尚未發布，但已有簽核流程的單據類型。 */
     protected JsonNode newType() {
-        return created(admin.post("/api/settings/form-types", Map.of("code", unique("T"), "name", "測試單")));
+        JsonNode type = created(admin.post("/api/settings/form-types", Map.of("code", unique("T"), "name", "測試單")));
+        publishFlow(type.path("id").asLong(), manual("主管", "ANY", role("RD_LEAD")));
+        return type;
+    }
+
+    protected long role(String code) {
+        return jdbc.sql("SELECT id FROM team_role WHERE code = ?").param(code).query(Long.class).single();
+    }
+
+    protected static Map<String, Object> manual(String name, String mode, long... roleIds) {
+        return new HashMap<>(Map.of("key", unique("s"), "name", name, "kind", "MANUAL", "mode", mode, "dueDays", 3,
+                "assignees", java.util.Arrays.stream(roleIds).mapToObj(r -> Map.of("teamRoleId", r)).toList()));
+    }
+
+    protected JsonNode flow(long typeId) {
+        return StreamSupport.stream(admin.get("/api/settings/approval-flows").body().spliterator(), false)
+                .filter(f -> f.path("typeId").asLong() == typeId).findFirst().orElseThrow();
+    }
+
+    @SafeVarargs
+    protected final Response saveFlow(long typeId, Map<String, Object>... steps) {
+        return admin.put("/api/settings/approval-flows/" + typeId + "/draft",
+                Map.of("steps", List.of(steps), "version", flow(typeId).path("draftVersion").asInt()));
+    }
+
+    @SafeVarargs
+    protected final Response tryPublishFlow(long typeId, Map<String, Object>... steps) {
+        Response saved = saveFlow(typeId, steps);
+        assertThat(saved.status()).as("%s", saved.body()).isEqualTo(200);
+        return admin.post("/api/settings/approval-flows/" + typeId + "/publish",
+                Map.of("version", saved.body().path("draftVersion").asInt()));
+    }
+
+    @SafeVarargs
+    protected final void publishFlow(long typeId, Map<String, Object>... steps) {
+        Response r = tryPublishFlow(typeId, steps);
+        assertThat(r.status()).as("%s", r.body()).isEqualTo(200);
     }
 
     protected JsonNode settings(long typeId) {

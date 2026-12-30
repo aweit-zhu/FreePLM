@@ -52,13 +52,16 @@ class FormTypeService {
     private final FormTypeMapper mapper;
     private final FormActions actions;
     private final TeamService teams;
+    private final FormApprovals approvals;
     private final AuditService audit;
     private final JsonMapper json;
 
-    FormTypeService(FormTypeMapper mapper, FormActions actions, TeamService teams, AuditService audit, JsonMapper json) {
+    FormTypeService(FormTypeMapper mapper, FormActions actions, TeamService teams, FormApprovals approvals,
+            AuditService audit, JsonMapper json) {
         this.mapper = mapper;
         this.actions = actions;
         this.teams = teams;
+        this.approvals = approvals;
         this.audit = audit;
         this.json = json;
     }
@@ -164,6 +167,7 @@ class FormTypeService {
         FormConfig config = json.treeToValue(type.draft(), FormConfig.class);
         List<FieldError> errors = new ArrayList<>(
                 FormConfigRules.check(config, teams.activeRoles().keySet(), actions::exists));
+        errors.addAll(approvals.checkPublish(id, type.code(), config));
         String conflict = mapper.findNameByPattern(id, config.numberPattern());
         if (conflict != null) {
             errors.add(new FieldError("numberPattern", "duplicate_pattern", "編號格式與「" + conflict + "」相同，會產生重複編號"));
