@@ -60,7 +60,7 @@ interface PartStructureMapper {
 
     /** 包含這個零件或它的 BOM 的單據，包含已結束的單據。 */
     @Select("""
-            SELECT DISTINCT f.form_number FROM form_item i JOIN form f ON f.id = i.form_id LEFT JOIN bom b ON b.id = i.bom_id
+            SELECT DISTINCT f.form_number FROM form_subject i JOIN form f ON f.id = i.form_id LEFT JOIN bom b ON b.id = i.bom_id
             WHERE i.part_id = #{partId} OR b.part_id = #{partId} ORDER BY f.form_number
             """)
     List<String> findForms(@Param("partId") long partId);

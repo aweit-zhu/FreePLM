@@ -61,7 +61,7 @@ class ChangeCheckoutTest extends ChangeFixture {
         JsonNode options = options("PART", part);
         assertThat(options.path("mode").asString()).isEqualTo("ECR");
         assertThat(options.path("products")).hasSize(1);
-        assertThat(options.path("ecrTypeId").isNull()).as("ECR 尚未開放").isTrue();
+        assertThat(options.path("ecrTypeId").asLong()).as("提出 ECR 的入口").isEqualTo(typeId("ECR"));
         int before = forms();
         assertThat(checkout(engineer, "PART", part).code()).isEqualTo("ec_required");
         assertThat(forms()).isEqualTo(before);

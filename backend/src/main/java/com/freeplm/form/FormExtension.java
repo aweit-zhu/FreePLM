@@ -21,6 +21,11 @@ public interface FormExtension {
     /** 狀態切換時處理專屬資料，丟出例外時整個操作不成立。actorId 為空代表由系統觸發。 */
     void onTransition(long formId, FormEvent event, Long actorId);
 
+    /** 目前的狀態不能執行這個事件時，專屬資料造成的原因；沒有時為 null，使用一般說明。 */
+    default String blockedReason(long formId, FormEvent event) {
+        return null;
+    }
+
     /** 由團隊角色決定誰能建立的單據，是否可以移交給這位人員。 */
     default boolean allowsOwner(long formId, long userId) {
         return false;

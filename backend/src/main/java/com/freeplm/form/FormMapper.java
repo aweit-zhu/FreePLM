@@ -2,6 +2,7 @@ package com.freeplm.form;
 
 import com.freeplm.lifecycle.TeamSubject;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Delete;
@@ -17,19 +18,20 @@ import tools.jackson.databind.JsonNode;
 @Mapper
 interface FormMapper {
 
-    /** teamCode 與 teamName 為負責的產品或專案。 */
+    /** teamCode 與 teamName 為負責的產品或專案。urgency 只有 ECR 使用，尚未填寫時為空白，其他單據為 null。 */
     record FormRow(long id, String formNumber, long typeId, String typeCode, String typeName, long typeVersionId,
             String title, String stateCode, String stateLabel, StateCategory category, long ownerId, String ownerName,
             boolean ownerActive, Long productId, Long projectId, String teamCode, String teamName, JsonNode attributes,
-            String cancelReason, Instant createdAt, Instant updatedAt, Instant closedAt, int version) {
+            String cancelReason, String urgency, Instant createdAt, Instant updatedAt, Instant closedAt, int version) {
 
         TeamSubject team() {
             return new TeamSubject(productId, projectId);
         }
     }
 
+    /** affectedProductId 為受影響產品，item 為受影響項目的料號或文件編號，urgency 只適用 ECR。 */
     record FormFilter(String keyword, Long typeId, StateCategory category, String state, Long ownerId, Long productId,
-            Long projectId) {
+            Long projectId, Long affectedProductId, String item, String urgency) {
     }
 
     /** active 為 false 代表人員已停用；其他資料一律為 true。 */
@@ -50,12 +52,13 @@ interface FormMapper {
             JOIN form_state s ON s.type_version_id = f.type_version_id AND s.state_code = f.state_code
             JOIN app_user u ON u.id = f.owner_id
             LEFT JOIN product p ON p.id = f.product_id LEFT JOIN project j ON j.id = f.project_id
+            LEFT JOIN ecr ON ecr.form_id = f.id
             """;
     String FORM = """
             SELECT f.id, f.form_number, t.id AS type_id, t.code AS type_code, v.name AS type_name, f.type_version_id, f.title,
                    f.state_code, s.label AS state_label, s.category, f.owner_id, u.display_name AS owner_name,
                    u.active AS owner_active, f.product_id, f.project_id, COALESCE(p.code, j.code) AS team_code,
-                   COALESCE(p.name, j.name) AS team_name, f.attributes, f.cancel_reason, f.created_at, f.updated_at,
+                   COALESCE(p.name, j.name) AS team_name, f.attributes, f.cancel_reason, ecr.urgency, f.created_at, f.updated_at,
                    f.closed_at, f.version
             """ + FROM;
     String FILTER = """
@@ -69,14 +72,31 @@ interface FormMapper {
               <if test="f.ownerId != null">AND f.owner_id = #{f.ownerId}</if>
               <if test="f.productId != null">AND f.product_id = #{f.productId}</if>
               <if test="f.projectId != null">AND f.project_id = #{f.projectId}</if>
+              <if test="f.urgency != null">AND ecr.urgency = #{f.urgency}</if>
+              <if test="f.item != null">
+                AND f.id IN (SELECT i.form_id FROM form_subject i LEFT JOIN bom b ON b.id = i.bom_id
+                    LEFT JOIN part ip ON ip.id = COALESCE(i.part_id, b.part_id) LEFT JOIN document d ON d.id = i.document_id
+                    WHERE strpos(lower(COALESCE(ip.part_number, d.document_number)), lower(#{f.item})) > 0)
+              </if>
+              <if test="f.affectedProductId != null">
+                AND f.id IN (
+                    WITH RECURSIVE down(part_id) AS (
+                        SELECT part_id FROM product_item WHERE product_id = #{f.affectedProductId}
+                        UNION SELECT part_id FROM part_product WHERE product_id = #{f.affectedProductId}
+                        UNION SELECT l.part_id FROM down JOIN active_bom_link(#{today}) l ON l.parent_part_id = down.part_id)
+                    SELECT i.form_id FROM form_subject i LEFT JOIN bom b ON b.id = i.bom_id
+                    LEFT JOIN part_document x ON x.document_id = i.document_id
+                    WHERE COALESCE(i.part_id, b.part_id, x.part_id) IN (SELECT part_id FROM down))
+              </if>
             </where>
             """;
 
     @Select("<script>" + FORM + FILTER + "ORDER BY f.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
-    List<FormRow> find(@Param("f") FormFilter filter, @Param("limit") int limit, @Param("offset") int offset);
+    List<FormRow> find(@Param("f") FormFilter filter, @Param("today") LocalDate today, @Param("limit") int limit,
+            @Param("offset") int offset);
 
     @Select("<script>SELECT count(*) " + FROM + FILTER + "</script>")
-    long count(@Param("f") FormFilter filter);
+    long count(@Param("f") FormFilter filter, @Param("today") LocalDate today);
 
     @Select(FORM + "WHERE f.id = #{id}")
     FormRow findForm(@Param("id") long id);

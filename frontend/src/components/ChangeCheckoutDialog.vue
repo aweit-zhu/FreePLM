@@ -90,7 +90,7 @@ async function submit() {
             v-close-popup
             color="primary"
             label="提出 ECR"
-            :to="{ path: '/forms', query: { type: options.ecrTypeId, create: 1 } }"
+            :to="{ path: '/forms', query: { type: options.ecrTypeId, create: 1, item: `${kind}-${subjectId}` } }"
           />
         </q-card-actions>
       </template>

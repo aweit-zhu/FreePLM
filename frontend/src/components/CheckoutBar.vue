@@ -152,7 +152,7 @@ async function run() {
         v-else-if="mode === 'ECR' && options?.ecrTypeId"
         color="primary"
         label="提出 ECR"
-        :to="{ path: '/forms', query: { type: options.ecrTypeId, create: 1 } }"
+        :to="{ path: '/forms', query: { type: options.ecrTypeId, create: 1, item: `${kind}-${subjectId}` } }"
       />
       <q-btn v-else-if="!checkout.denied" color="primary" icon="lock_open" label="出庫" :loading="busy" @click="takeOut" />
     </template>

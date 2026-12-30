@@ -63,7 +63,8 @@ public class FormLifecycle {
         Transition transition = config.transitions().stream()
                 .filter(t -> t.from().equals(form.stateCode()) && t.event() == event && (toState == null || t.to().equals(toState)))
                 .findFirst().orElseThrow(() -> ApiException.conflict("invalid_transition",
-                        "「" + form.stateLabel() + "」的單據不能執行「" + event.label() + "」"));
+                        contents.extension(form.typeCode()).map(e -> e.blockedReason(formId, event))
+                                .orElse("「" + form.stateLabel() + "」的單據不能執行「" + event.label() + "」")));
         if (event == FormEvent.SUBMIT) {
             requireComplete(form, config);
         }

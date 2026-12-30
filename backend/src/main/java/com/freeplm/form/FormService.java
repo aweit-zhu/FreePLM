@@ -51,13 +51,13 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
     /** 不含屬性原始內容。 */
     record FormSummary(long id, String formNumber, long typeId, String typeCode, String typeName, String title,
             String stateCode, String stateLabel, StateCategory category, long ownerId, String ownerName, boolean ownerActive,
-            Long productId, Long projectId, String teamCode, String teamName, String cancelReason, Instant createdAt,
-            Instant updatedAt, Instant closedAt, int version) {
+            Long productId, Long projectId, String teamCode, String teamName, String cancelReason, String urgency,
+            Instant createdAt, Instant updatedAt, Instant closedAt, int version) {
 
         static FormSummary of(FormRow f) {
             return new FormSummary(f.id(), f.formNumber(), f.typeId(), f.typeCode(), f.typeName(), f.title(), f.stateCode(),
                     f.stateLabel(), f.category(), f.ownerId(), f.ownerName(), f.ownerActive(), f.productId(), f.projectId(),
-                    f.teamCode(), f.teamName(), f.cancelReason(), f.createdAt(), f.updatedAt(), f.closedAt(), f.version());
+                    f.teamCode(), f.teamName(), f.cancelReason(), f.urgency(), f.createdAt(), f.updatedAt(), f.closedAt(), f.version());
         }
     }
 
@@ -112,8 +112,10 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
     @Transactional(readOnly = true)
     public PageResult<FormListRow> find(FormFilter filter, PageQuery page) {
         FormFilter f = new FormFilter(Texts.orNull(filter.keyword()), filter.typeId(), filter.category(),
-                Texts.orNull(filter.state()), filter.ownerId(), filter.productId(), filter.projectId());
-        List<FormRow> rows = mapper.find(f, page.size(), page.offset());
+                Texts.orNull(filter.state()), filter.ownerId(), filter.productId(), filter.projectId(),
+                filter.affectedProductId(), Texts.orNull(filter.item()), Texts.orNull(filter.urgency()));
+        LocalDate today = BusinessDate.today();
+        List<FormRow> rows = mapper.find(f, today, page.size(), page.offset());
         Map<Long, Map<String, FieldValue>> values = new HashMap<>();
         rows.stream().collect(Collectors.groupingBy(FormRow::typeVersionId)).forEach((versionId, forms) -> {
             List<Field> fields = types.config(versionId).fields().stream().filter(Field::searchable).toList();
@@ -123,7 +125,7 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
             }
         });
         return PageResult.of(rows.stream().map(r -> new FormListRow(FormSummary.of(r), values.get(r.id()))).toList(),
-                mapper.count(f), page);
+                mapper.count(f, today), page);
     }
 
     @Transactional(readOnly = true)

@@ -17,10 +17,16 @@ const route = useRoute()
 const router = useRouter()
 const types = ref<FormType[]>([])
 const rows = ref<FormRow[]>([])
-const filter = reactive({ keyword: '' as string | null, state: null as string | null })
+const filter = reactive({
+  keyword: '' as string | null,
+  state: null as string | null,
+  item: '' as string | null,
+  urgency: null as string | null,
+})
 const owner = ref<Option | null>(null)
 const product = ref<Option | null>(null)
 const project = ref<Option | null>(null)
+const affectedProduct = ref<Option | null>(null)
 const loading = ref(false)
 const creating = ref(false)
 const pagination = ref({ page: 1, rowsPerPage: 20, rowsNumber: 0 })
@@ -35,11 +41,17 @@ const stateOptions = computed(() =>
     : Object.entries(CATEGORIES).map(([value, { label }]) => ({ value, label })),
 )
 
+/** 緊急程度只有 ECR 使用，選項取自單據設定。 */
+const urgencies = computed(() =>
+  type.value?.code === 'ECR' ? type.value.fields.find((f) => f.key === 'urgency')?.options.choices : undefined,
+)
+
 const columns = computed<QTableColumn<FormRow>[]>(() => [
   { name: 'formNumber', label: '單據編號', field: (r) => r.form.formNumber, align: 'left' },
   { name: 'title', label: '標題', field: (r) => r.form.title, align: 'left', style: 'white-space: normal; min-width: 200px' },
   ...(type.value ? [] : [{ name: 'type', label: '類型', field: (r: FormRow) => r.form.typeName, align: 'left' as const }]),
   { name: 'state', label: '狀態', field: (r) => r.form.stateLabel, align: 'left' },
+  ...(urgencies.value ? [{ name: 'urgency', label: '緊急程度', field: (r: FormRow) => r.form.urgency || '—', align: 'left' as const }] : []),
   { name: 'owner', label: '申請人', field: (r) => r.form.ownerName, align: 'left' },
   { name: 'team', label: '負責團隊', field: (r) => `${r.form.teamCode} ${r.form.teamName}`, align: 'left' },
   ...(type.value?.fields ?? [])
@@ -60,6 +72,9 @@ async function load(page = 1, size = pagination.value.rowsPerPage) {
       ownerId: owner.value?.value,
       productId: product.value?.value,
       projectId: project.value?.value,
+      affectedProductId: affectedProduct.value?.value,
+      item: filter.item,
+      urgency: filter.urgency,
       page,
       size,
     })
@@ -77,10 +92,24 @@ const selectType = (id: number | null) => router.replace({ query: id ? { type: i
 watch(typeId, () => {
   if (route.path !== '/forms') return
   filter.state = null
+  filter.urgency = null
   // 不同類型的屬性代碼可能相同，避免舊資料顯示在新的欄位
   rows.value = []
   void load()
 })
+
+/** 由已發行的資料提出 ECR 時，網址帶有「種類-編號」，建立後直接加入受影響項目。 */
+async function created(id: number) {
+  const [, kind, subjectId] = /^(PART|BOM|DOCUMENT)-(\d+)$/.exec(String(route.query.item)) ?? []
+  if (kind) {
+    try {
+      await api.post(`/ecrs/${id}/items`, { kind, id: Number(subjectId) })
+    } catch (e) {
+      notifyError(e)
+    }
+  }
+  await router.push(`/forms/${id}`)
+}
 
 onMounted(async () => {
   try {
@@ -138,6 +167,7 @@ onMounted(async () => {
         v-model="owner"
         class="col-12 col-sm-4"
         dense
+        hide-bottom-space
         clearable
         label="申請人"
         :search="searchPeople"
@@ -147,6 +177,7 @@ onMounted(async () => {
         v-model="product"
         class="col-6 col-sm-4"
         dense
+        hide-bottom-space
         clearable
         label="負責的產品"
         :search="searchProducts"
@@ -156,9 +187,41 @@ onMounted(async () => {
         v-model="project"
         class="col-6 col-sm-4"
         dense
+        hide-bottom-space
         clearable
         label="負責的專案"
         :search="searchProjects"
+        @update:model-value="load()"
+      />
+      <q-input
+        v-model="filter.item"
+        class="col-12 col-sm-4"
+        dense
+        outlined
+        clearable
+        debounce="300"
+        label="受影響項目（料號或文件編號）"
+        @update:model-value="load()"
+      />
+      <remote-select
+        v-model="affectedProduct"
+        class="col-6 col-sm-4"
+        dense
+        hide-bottom-space
+        clearable
+        label="受影響的產品"
+        :search="searchProducts"
+        @update:model-value="load()"
+      />
+      <q-select
+        v-if="urgencies"
+        v-model="filter.urgency"
+        class="col-6 col-sm-4"
+        dense
+        outlined
+        clearable
+        label="緊急程度"
+        :options="urgencies"
         @update:model-value="load()"
       />
     </div>
@@ -189,6 +252,6 @@ onMounted(async () => {
     :types="types"
     :type-id="typeId"
     @close="creating = false"
-    @saved="router.push(`/forms/${$event}`)"
+    @saved="created"
   />
 </template>

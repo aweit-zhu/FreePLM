@@ -17,7 +17,7 @@ public enum AuditSubject {
     DOCUMENT(true, "documentNumber", "name", "type", "attributes", "files", "parts", "version", "checkedOutBy", "fileName",
             "effectiveFrom", "obsoleteFrom"),
     FORM(true, "formNumber", "formType", "title", "state", "owner", "team", "attributes", "attachments", "fileName",
-            "step", "assignee", "result", "changeItems", "effectiveFrom", "gateItem"),
+            "step", "assignee", "result", "changeItems", "affectedItems", "effectiveFrom", "gateItem"),
     FORM_TYPE(false, "code", "name", "active", "numberPattern", "numberReset", "fields", "states", "transitions", "actions",
             "versionNo"),
     APPROVAL_FLOW(false, "versionNo", "steps"),

@@ -130,6 +130,7 @@ const FIELD_LABELS: Record<string, string> = {
   effectiveFrom: '生效日',
   obsoleteFrom: '停用日',
   changeItems: '變更項目',
+  affectedItems: '受影響項目',
 }
 
 function text(value: unknown): string {

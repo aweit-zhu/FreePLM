@@ -696,6 +696,8 @@ export interface FormSummary {
   teamCode: string
   teamName: string
   cancelReason: string | null
+  /** 只有 ECR 使用；尚未填寫時為空白。 */
+  urgency: string | null
   createdAt: string
   updatedAt: string
   closedAt: string | null
@@ -875,6 +877,29 @@ export interface ChangeView {
   released: boolean
   effectiveDate: string | null
   items: ChangeItem[]
+}
+
+export interface EcrItem {
+  id: number
+  kind: VersionKind
+  subjectId: number
+  number: string
+  name: string
+  note: string
+}
+
+/** uppers 為使用受影響項目的上層零件，其 products 為以它為成品的產品代碼。 */
+export interface Impact {
+  uppers: { partId: number; partNumber: string; name: string; via: string; products: string | null; draftOnly: boolean }[]
+  products: Ref[]
+}
+
+/** ecn 為目前歸屬的 ECN。 */
+export interface EcrView {
+  canEdit: boolean
+  ecn: { id: number; formNumber: string } | null
+  items: EcrItem[]
+  impact: Impact
 }
 
 /** 如何出庫：DRAFT 直接出庫、CHANGE 建立變更單據、ECR 須先提出 ECR、DENIED 不能出庫。 */

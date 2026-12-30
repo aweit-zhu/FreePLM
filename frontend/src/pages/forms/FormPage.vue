@@ -2,7 +2,7 @@
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
 import { ApiError, api } from '@/api/client'
-import type { Adoption, ChangeView, FormApproval, FormAttachment, FormDetail, FormState, PhaseReview, StoredFile } from '@/api/types'
+import type { Adoption, ChangeView, EcrView, FormApproval, FormAttachment, FormDetail, FormState, PhaseReview, StoredFile } from '@/api/types'
 import AuditHistory from '@/components/AuditHistory.vue'
 import FileTable from '@/components/FileTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -12,6 +12,7 @@ import AdoptionHistory from '@/pages/changes/AdoptionHistory.vue'
 import AdoptionPanel from '@/pages/changes/AdoptionPanel.vue'
 import ChangePanel from '@/pages/changes/ChangePanel.vue'
 import { CHANGE_KINDS } from '@/pages/changes/changes'
+import EcrPanel from '@/pages/ecrs/EcrPanel.vue'
 import MessagePage from '@/pages/MessagePage.vue'
 import ReviewPanel from '@/pages/phases/ReviewPanel.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -31,6 +32,8 @@ const approval = ref<FormApproval | null>(null)
 /** 發行類單據的受影響項目與 BOM 採用確認。 */
 const change = ref<ChangeView | null>(null)
 const adoption = ref<Adoption | null>(null)
+/** ECR 的受影響項目與影響範圍。 */
+const ecr = ref<EcrView | null>(null)
 /** 階段審查單的檢查項目。 */
 const review = ref<PhaseReview | null>(null)
 const missing = ref(false)
@@ -63,6 +66,7 @@ const notice = computed(() => {
   const round = approval.value?.rounds[0]
   if (!round || round.steps.some((s) => s.status === 'WAITING')) return undefined
   if (review.value) return `這是最後一關。核准後，${form.value.teamCode} 會${review.value.backward ? '退回' : '進入'}「${review.value.toLabel}」階段。`
+  if (ecr.value) return '這是最後一關。核准後，這張 ECR 可以納入 ECN 執行變更。'
   if (!change.value?.effectiveDate) return undefined
   const adopting = change.value.items.some((i) => i.kind === 'PART' && i.action === 'REVISE') ? '與 BOM 採用確認' : ''
   return `這是最後一關。完成簽核${adopting}後會發行，將於 ${change.value.effectiveDate} 生效，發行後不能撤回。`
@@ -82,6 +86,7 @@ async function load() {
       change.value = items
       adoption.value = confirms
     }
+    if (found.form.typeCode === 'ECR') ecr.value = await api.get<EcrView>(`/ecrs/${props.id}`)
     if (found.form.typeCode === 'PR') review.value = await api.get<PhaseReview>(`/phase-reviews/${props.id}`)
     approval.value = progress
     show(found)
@@ -104,6 +109,11 @@ async function changeItems(view?: ChangeView) {
   } catch (e) {
     notifyError(e)
   }
+}
+
+function changeEcr(found: EcrView) {
+  ecr.value = found
+  loaded.value++
 }
 
 function changeReview(found: PhaseReview) {
@@ -222,6 +232,7 @@ onMounted(load)
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="內容與附件" />
         <q-tab v-if="change" name="items" :label="`變更項目（${change.items.length}）`" />
+        <q-tab v-if="ecr" name="items" :label="`受影響項目（${ecr.items.length}）`" />
         <q-tab v-if="review" name="review" label="階段檢查" />
         <q-tab name="approval" label="簽核" />
         <q-tab name="comments" label="留言" />
@@ -269,7 +280,10 @@ onMounted(load)
             @remove="remove(g.key, $event)"
           />
         </q-tab-panel>
-        <q-tab-panel name="items"><change-panel v-if="change" :form-id="id" :change="change" @changed="changeItems" /></q-tab-panel>
+        <q-tab-panel name="items">
+          <change-panel v-if="change" :form-id="id" :change="change" @changed="changeItems" />
+          <ecr-panel v-if="ecr" :form-id="id" :ecr="ecr" @changed="changeEcr" />
+        </q-tab-panel>
         <q-tab-panel name="review"><review-panel v-if="review" :form-id="id" :review="review" :editable="detail.canEdit" @changed="changeReview" /></q-tab-panel>
         <q-tab-panel name="approval">
           <adoption-history v-if="adoption" :form-id="id" :adoption="adoption" @changed="load" />
