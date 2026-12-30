@@ -88,8 +88,6 @@ class FormTypeTest extends FormFixture {
         assertThat(config.path("fields").valueStream().filter(f -> f.path("locked").asBoolean())).hasSize(3);
         assertThat(config.path("fields").path(3).path("locked").asBoolean()).isFalse();
         assertThat(config.path("states").path(2).path("locked").asBoolean()).isTrue();
-        // 核心資料尚未實作前不開放建立
-        assertThat(create(engineer, builtin("ECN").path("id").asLong(), Map.of()).code()).isEqualTo("type_unavailable");
     }
 
     // ---- 設定與版本 ----

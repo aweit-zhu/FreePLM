@@ -6,6 +6,7 @@ import { api } from '@/api/client'
 import type { FormRow, FormType, Option, Page } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
+import { CHANGE_TYPES } from '@/pages/changes/changes'
 import { searchPeople, searchProducts, searchProjects } from '@/pages/products/kinds'
 import { formatTime } from '@/utils/audit'
 import { notifyError } from '@/utils/notify'
@@ -22,6 +23,8 @@ const filter = reactive({
   state: null as string | null,
   item: '' as string | null,
   urgency: null as string | null,
+  effectiveFrom: null as string | null,
+  effectiveTo: null as string | null,
 })
 const owner = ref<Option | null>(null)
 const product = ref<Option | null>(null)
@@ -46,6 +49,9 @@ const urgencies = computed(() =>
   type.value?.code === 'ECR' ? type.value.fields.find((f) => f.key === 'urgency')?.options.choices : undefined,
 )
 
+/** 只有發行類單據有生效日。 */
+const hasEffectiveDate = computed(() => CHANGE_TYPES.includes(type.value?.code ?? ''))
+
 const columns = computed<QTableColumn<FormRow>[]>(() => [
   { name: 'formNumber', label: '單據編號', field: (r) => r.form.formNumber, align: 'left' },
   { name: 'title', label: '標題', field: (r) => r.form.title, align: 'left', style: 'white-space: normal; min-width: 200px' },
@@ -57,6 +63,9 @@ const columns = computed<QTableColumn<FormRow>[]>(() => [
   ...(type.value?.fields ?? [])
     .filter((f) => f.searchable)
     .map((f) => ({ name: f.key, label: f.label, field: (r: FormRow) => r.values[f.key]?.text ?? '—', align: 'left' as const })),
+  ...(hasEffectiveDate.value
+    ? [{ name: 'effectiveDate', label: '生效日', field: (r: FormRow) => r.form.effectiveDate ?? '—', align: 'left' as const }]
+    : []),
   { name: 'updatedAt', label: '更新時間', field: (r) => formatTime(r.form.updatedAt), align: 'left' },
 ])
 
@@ -75,6 +84,8 @@ async function load(page = 1, size = pagination.value.rowsPerPage) {
       affectedProductId: affectedProduct.value?.value,
       item: filter.item,
       urgency: filter.urgency,
+      effectiveFrom: filter.effectiveFrom || undefined,
+      effectiveTo: filter.effectiveTo || undefined,
       page,
       size,
     })
@@ -93,6 +104,8 @@ watch(typeId, () => {
   if (route.path !== '/forms') return
   filter.state = null
   filter.urgency = null
+  filter.effectiveFrom = null
+  filter.effectiveTo = null
   // 不同類型的屬性代碼可能相同，避免舊資料顯示在新的欄位
   rows.value = []
   void load()
@@ -224,6 +237,22 @@ onMounted(async () => {
         :options="urgencies"
         @update:model-value="load()"
       />
+      <template v-if="hasEffectiveDate">
+        <q-input
+          v-for="[key, label] in [['effectiveFrom', '生效日（起）'], ['effectiveTo', '生效日（迄）']] as const"
+          :key="key"
+          v-model="filter[key]"
+          class="col-6 col-sm-4 col-md-2"
+          dense
+          outlined
+          clearable
+          stack-label
+          type="date"
+          debounce="300"
+          :label="label"
+          @update:model-value="load()"
+        />
+      </template>
     </div>
     <q-table
       v-model:pagination="pagination"

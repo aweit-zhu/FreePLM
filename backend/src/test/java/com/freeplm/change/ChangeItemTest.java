@@ -47,7 +47,7 @@ class ChangeItemTest extends ChangeFixture {
         assertThat(tryAdd(engineer, form, "PART", gone, "REVISE").code()).isEqualTo("item_obsolete");
         assertThat(tryAdd(engineer, form, "PART", 999999999L, "RELEASE").status()).isEqualTo(422);
 
-        String uri = "/api/changes/" + form + "/options?id=";
+        String uri = "/api/changes/" + form + "/options?kind=PART&id=";
         assertThat(engineer.get(uri + draft).body().path("actions").valueStream().map(JsonNode::asString)).containsExactly("RELEASE");
         assertThat(engineer.get(uri + released).body().path("actions").valueStream().map(JsonNode::asString))
                 .containsExactly("REVISE", "OBSOLETE");
@@ -114,7 +114,7 @@ class ChangeItemTest extends ChangeFixture {
     void bomApplyCreatesMissingBom() {
         long part = released(make());
         long form = form("BA", Map.of());
-        assertThat(engineer.get("/api/changes/" + form + "/options?partId=" + part).body().path("problem").isNull()).isTrue();
+        assertThat(engineer.get("/api/changes/" + form + "/options?kind=BOM&partId=" + part).body().path("problem").isNull()).isTrue();
         JsonNode item = created(engineer.post("/api/changes/" + form + "/items", Map.of("kind", "BOM", "partId", part, "action", "RELEASE")))
                 .path("items").path(0);
         assertThat(version("BOM", item.path("subjectId").asLong())).isEqualTo("A DRAFT");

@@ -34,7 +34,7 @@ class ChangeFacts implements FormFacts {
     @Override
     public List<Fact> facts(String typeCode) {
         List<Fact> result = new ArrayList<>();
-        if (ChangeType.of(typeCode).kind == VersionKind.PART) {
+        if (ChangeType.of(typeCode).kinds.contains(VersionKind.PART)) {
             result.add(new Fact(BUY, "含外購零件"));
             result.add(new Fact(MAKE, "含自製零件"));
         }

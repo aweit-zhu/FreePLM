@@ -131,6 +131,8 @@ const FIELD_LABELS: Record<string, string> = {
   obsoleteFrom: '停用日',
   changeItems: '變更項目',
   affectedItems: '受影響項目',
+  sourceEcrs: '來源 ECR',
+  tasks: '執行項目',
 }
 
 function text(value: unknown): string {

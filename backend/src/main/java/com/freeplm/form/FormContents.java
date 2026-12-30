@@ -3,7 +3,6 @@ package com.freeplm.form;
 import com.freeplm.form.FormConfig.Field;
 import com.freeplm.form.FormMapper.FormRow;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -19,13 +18,14 @@ class FormContents {
         this.extensions = extensions;
     }
 
-    Optional<FormExtension> extension(String typeCode) {
-        return extensions.stream().filter(e -> e.supports(typeCode)).findFirst();
+    /** 一種單據的專屬資料可以由多個模組負責，例如 ECN 的受影響項目與來源 ECR。 */
+    List<FormExtension> extensions(String typeCode) {
+        return extensions.stream().filter(e -> e.supports(typeCode)).toList();
     }
 
     JsonNode read(FormRow form) {
         ObjectNode all = copy(form.attributes());
-        extension(form.typeCode()).ifPresent(e -> e.values(form.id()).propertyStream().forEach(v -> all.set(v.getKey(), v.getValue())));
+        extensions(form.typeCode()).forEach(e -> e.values(form.id()).propertyStream().forEach(v -> all.set(v.getKey(), v.getValue())));
         return all;
     }
 
@@ -35,7 +35,7 @@ class FormContents {
     }
 
     void saveLocked(long formId, String typeCode, FormConfig config, ObjectNode all) {
-        extension(typeCode).ifPresent(e -> e.save(formId, select(config, all, false)));
+        extensions(typeCode).forEach(e -> e.save(formId, select(config, all, false)));
     }
 
     /** 已從設定移除的屬性仍保留在 form.attributes。 */

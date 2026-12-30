@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
-import type { FormDetail, FormType, FormValues, Option } from '@/api/types'
+import type { FormDetail, FormSummary, FormType, FormValues, Option } from '@/api/types'
 import RemoteSelect from '@/components/RemoteSelect.vue'
 import { type Kind, searchProducts, searchProjects } from '@/pages/products/kinds'
 import { fieldErrors } from '@/utils/form'
@@ -9,8 +9,8 @@ import { notifySuccess } from '@/utils/notify'
 import FormFields from './FormFields.vue'
 import { toAttributes } from './forms'
 
-/** 建立或編輯單據。建立時傳入可選擇的類型，編輯時傳入 detail。 */
-const props = defineProps<{ detail?: FormDetail; types?: FormType[]; typeId?: number | null }>()
+/** 建立或編輯單據。建立時傳入可選擇的類型，編輯時傳入 detail。ecr 為 ECN 的來源，建立後一併納入。 */
+const props = defineProps<{ detail?: FormDetail; types?: FormType[]; typeId?: number | null; ecr?: FormSummary }>()
 const emit = defineEmits<{ close: []; saved: [id: number] }>()
 
 const form = props.detail?.form
@@ -18,10 +18,12 @@ const form = props.detail?.form
 const fixedTeam = form?.typeCode === 'PR'
 const creatable = (props.types ?? []).filter((t) => t.canCreate)
 const typeId = ref(creatable.find((t) => t.id === props.typeId)?.id ?? (creatable.length === 1 ? creatable[0]!.id : null))
-const title = ref(form?.title ?? '')
-const teamKind = ref<Kind>(form?.projectId ? 'PROJECT' : 'PRODUCT')
+/** 預先填入的標題與團隊。 */
+const source = form ?? props.ecr
+const title = ref(source?.title ?? '')
+const teamKind = ref<Kind>(source?.projectId ? 'PROJECT' : 'PRODUCT')
 const team = ref<Option | null>(
-  form ? { value: (form.productId ?? form.projectId)!, label: `${form.teamCode} ${form.teamName}` } : null,
+  source ? { value: (source.productId ?? source.projectId)!, label: `${source.teamCode} ${source.teamName}` } : null,
 )
 const values = ref<FormValues>({ ...props.detail?.values })
 const errors = ref<Record<string, string>>({})
@@ -43,6 +45,13 @@ async function submit() {
     attributes: toAttributes(fields.value, values.value),
   }
   try {
+    if (props.ecr) {
+      const { formId } = await api.post<{ formId: number }>('/ecns', { ...body, ecrId: props.ecr.id })
+      notifySuccess(`已建立 ECN 並納入 ${props.ecr.formNumber}`)
+      emit('saved', formId)
+      emit('close')
+      return
+    }
     const saved = form
       ? await api.put<FormDetail>(`/forms/${form.id}`, { ...body, version: form.version })
       : await api.post<FormDetail>('/forms', { ...body, typeId: typeId.value })
@@ -62,11 +71,11 @@ async function submit() {
     <q-card style="width: 640px; max-width: 95vw">
       <q-form @submit="submit">
         <q-card-section>
-          <h2 class="text-h6 q-my-none">{{ form ? `編輯 ${form.formNumber}` : '新增單據' }}</h2>
+          <h2 class="text-h6 q-my-none">{{ form ? `編輯 ${form.formNumber}` : ecr ? `由 ${ecr.formNumber} 建立 ECN` : '新增單據' }}</h2>
         </q-card-section>
         <q-card-section class="q-gutter-y-sm q-pt-none scroll" style="max-height: 70vh">
           <q-select
-            v-if="!form"
+            v-if="!form && !ecr"
             v-model="typeId"
             outlined
             emit-value

@@ -2,8 +2,8 @@ import { api } from '@/api/client'
 import type { AdoptionConfirm, ChangeAction, DocumentRow, Option, Page, PartRow, StockDisposition, VersionKind } from '@/api/types'
 import { searchParts } from '@/pages/parts/parts'
 
-/** 可以發行、改版與停用項目的單據，與可以加入的項目種類。 */
-export const CHANGE_KINDS: Record<string, VersionKind> = { IC: 'PART', BA: 'BOM', DC: 'DOCUMENT' }
+/** 可以發行、改版與停用項目的單據。 */
+export const CHANGE_TYPES = ['IC', 'BA', 'DC', 'ECN']
 
 export const ACTIONS: Record<ChangeAction, { label: string; color: string; hint: string }> = {
   RELEASE: { label: '發行', color: 'positive', hint: '首次發行目前的草稿' },

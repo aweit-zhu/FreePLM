@@ -63,13 +63,18 @@ public class FormLifecycle {
         Transition transition = config.transitions().stream()
                 .filter(t -> t.from().equals(form.stateCode()) && t.event() == event && (toState == null || t.to().equals(toState)))
                 .findFirst().orElseThrow(() -> ApiException.conflict("invalid_transition",
-                        contents.extension(form.typeCode()).map(e -> e.blockedReason(formId, event))
-                                .orElse("「" + form.stateLabel() + "」的單據不能執行「" + event.label() + "」")));
+                        contents.extensions(form.typeCode()).stream().map(e -> e.blockedReason(formId, event))
+                                .filter(Objects::nonNull).findFirst().orElse("「" + form.stateLabel() + "」的單據不能執行「" + event.label() + "」")));
         if (event == FormEvent.SUBMIT) {
             requireComplete(form, config);
         }
-        contents.extension(form.typeCode()).ifPresent(e -> e.onTransition(formId, event, actorId));
         State target = config.state(transition.to());
+        contents.extensions(form.typeCode()).forEach(e -> {
+            e.onTransition(formId, event, actorId);
+            if (target.category().closed()) {
+                e.onClosed(formId, target.category(), actorId);
+            }
+        });
         actionsOf(event, target).forEach(e -> {
             for (Action a : config.actions()) {
                 if (a.event() == e) {
@@ -103,7 +108,7 @@ public class FormLifecycle {
         List<FieldError> problems = new ArrayList<>(attributes.missingAtSubmit(config, contents.read(form),
                 mapper.findAttachments(form.id()).stream().map(AttachmentRow::fieldKey).filter(Objects::nonNull)
                         .collect(Collectors.toSet())));
-        contents.extension(form.typeCode()).ifPresent(e -> problems.addAll(e.findSubmitProblems(form.id())));
+        contents.extensions(form.typeCode()).forEach(e -> problems.addAll(e.findSubmitProblems(form.id())));
         if (!problems.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "incomplete", "還有內容尚未填寫或不符合送簽條件", problems);
         }

@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ApiError, api } from '@/api/client'
-import type { Adoption, ChangeView, EcrView, FormApproval, FormAttachment, FormDetail, FormState, PhaseReview, StoredFile } from '@/api/types'
+import type { Adoption, ChangeView, EcnView, EcrView, FormApproval, FormAttachment, FormDetail, FormState, FormType, PhaseReview, StoredFile } from '@/api/types'
 import AuditHistory from '@/components/AuditHistory.vue'
 import FileTable from '@/components/FileTable.vue'
+import ImpactView from '@/components/ImpactView.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ApprovalTimeline from '@/pages/approvals/ApprovalTimeline.vue'
 import DecisionPanel from '@/pages/approvals/DecisionPanel.vue'
 import AdoptionHistory from '@/pages/changes/AdoptionHistory.vue'
 import AdoptionPanel from '@/pages/changes/AdoptionPanel.vue'
 import ChangePanel from '@/pages/changes/ChangePanel.vue'
-import { CHANGE_KINDS } from '@/pages/changes/changes'
+import { CHANGE_TYPES } from '@/pages/changes/changes'
+import SourcePanel from '@/pages/ecns/SourcePanel.vue'
+import TaskPanel from '@/pages/ecns/TaskPanel.vue'
 import EcrPanel from '@/pages/ecrs/EcrPanel.vue'
 import MessagePage from '@/pages/MessagePage.vue'
 import ReviewPanel from '@/pages/phases/ReviewPanel.vue'
@@ -27,6 +31,7 @@ import { REFERENCES, attachmentFields, inputFields } from './forms'
 const props = defineProps<{ id: number; openTab?: string }>()
 const $q = useQuasar()
 const auth = useAuthStore()
+const router = useRouter()
 const detail = ref<FormDetail | null>(null)
 const approval = ref<FormApproval | null>(null)
 /** 發行類單據的受影響項目與 BOM 採用確認。 */
@@ -34,6 +39,10 @@ const change = ref<ChangeView | null>(null)
 const adoption = ref<Adoption | null>(null)
 /** ECR 的受影響項目與影響範圍。 */
 const ecr = ref<EcrView | null>(null)
+/** ECN 的來源 ECR、影響範圍與執行項目。 */
+const ecn = ref<EcnView | null>(null)
+/** 由 ECR 建立 ECN 時的單據類型。 */
+const ecnType = ref<FormType | null>(null)
 /** 階段審查單的檢查項目。 */
 const review = ref<PhaseReview | null>(null)
 const missing = ref(false)
@@ -42,8 +51,9 @@ const editing = ref(false)
 const transferring = ref(false)
 /** 正在上傳或移除附件的區塊；一般附件為空白。 */
 const uploading = ref<string | null>(null)
-/** 無法送簽的原因。 */
+/** 無法送簽或結案的原因。 */
 const problems = ref<string[]>([])
+const failed = ref('送簽')
 /** 每次異動後重新載入歷程。 */
 const loaded = ref(0)
 
@@ -78,7 +88,7 @@ async function load() {
       api.get<FormDetail>(`/forms/${props.id}`),
       api.get<FormApproval>(`/forms/${props.id}/approval`),
     ])
-    if (CHANGE_KINDS[found.form.typeCode]) {
+    if (CHANGE_TYPES.includes(found.form.typeCode)) {
       const [items, confirms] = await Promise.all([
         api.get<ChangeView>(`/changes/${props.id}`),
         api.get<Adoption>(`/forms/${props.id}/adoption`),
@@ -86,6 +96,7 @@ async function load() {
       change.value = items
       adoption.value = confirms
     }
+    if (found.form.typeCode === 'ECN') ecn.value = await api.get<EcnView>(`/ecns/${props.id}`)
     if (found.form.typeCode === 'ECR') ecr.value = await api.get<EcrView>(`/ecrs/${props.id}`)
     if (found.form.typeCode === 'PR') review.value = await api.get<PhaseReview>(`/phase-reviews/${props.id}`)
     approval.value = progress
@@ -105,6 +116,8 @@ function show(found: FormDetail) {
 async function changeItems(view?: ChangeView) {
   try {
     change.value = view ?? (await api.get<ChangeView>(`/changes/${props.id}`))
+    // 增減項目後，待確認的項目與影響範圍也會改變
+    if (view && ecn.value) ecn.value = await api.get<EcnView>(`/ecns/${props.id}`)
     loaded.value++
   } catch (e) {
     notifyError(e)
@@ -116,35 +129,66 @@ function changeEcr(found: EcrView) {
   loaded.value++
 }
 
+function changeEcn(found: EcnView) {
+  ecn.value = found
+  loaded.value++
+}
+
 function changeReview(found: PhaseReview) {
   review.value = found
   loaded.value++
 }
 
-/** 送簽與撤回。缺少多項內容時一次列出。 */
+/** 送簽與撤回。 */
 function changeApproval(action: 'submit' | 'withdraw', title: string, message: string, done: string) {
   $q.dialog({
     title,
     message,
     cancel: { flat: true, label: '返回' },
     ok: { label: '確定', color: 'primary' },
-  }).onOk(async () => {
-    try {
-      await api.post(`/forms/${props.id}/${action}`)
-      notifySuccess(done)
-    } catch (e) {
-      if (e instanceof ApiError && e.errors.length) problems.value = e.errors.map((p) => p.message)
-      else notifyError(e)
-    }
-    await load()
-  })
+  }).onOk(() => attempt(action === 'submit' ? '送簽' : '撤回', () => api.post(`/forms/${props.id}/${action}`), done))
 }
+
+/** 不符合條件時一次列出所有原因。 */
+async function attempt(name: string, action: () => Promise<unknown>, done: string) {
+  problems.value = []
+  failed.value = name
+  try {
+    await action()
+    notifySuccess(done)
+  } catch (e) {
+    if (e instanceof ApiError && e.errors.length) problems.value = e.errors.map((p) => p.message)
+    else notifyError(e)
+  }
+  await load()
+}
+
 const submit = () => {
   problems.value = []
   changeApproval('submit', `送簽 ${form.value.formNumber}`, '送簽後，在完成、退回或撤回之前不能修改內容。', '已送簽')
 }
 const withdraw = () =>
   changeApproval('withdraw', `撤回 ${form.value.formNumber}`, '撤回後單據回到草稿，再次送簽時會從第一關重新開始。', '已撤回')
+
+/** 由已核准的 ECR 建立 ECN。 */
+async function startEcn() {
+  try {
+    const type = (await api.get<FormType[]>('/form-types')).find((t) => t.code === 'ECN')
+    if (type?.canCreate) ecnType.value = type
+    else notifyError(new Error('目前不能建立 ECN，請確認單據類型已啟用，且你有建立權限'))
+  } catch (e) {
+    notifyError(e)
+  }
+}
+
+function closeEcn() {
+  $q.dialog({
+    title: `結案 ${form.value.formNumber}`,
+    message: '結案後不能再新增執行項目，納入的 ECR 也會一併結案。',
+    cancel: { flat: true, label: '返回' },
+    ok: { label: '結案', color: 'primary' },
+  }).onOk(() => attempt('結案', () => api.post(`/ecns/${props.id}/close`), '已結案'))
+}
 
 function cancel() {
   $q.dialog({
@@ -210,6 +254,13 @@ onMounted(load)
         <q-btn v-if="detail.canCancel" outline color="negative" label="取消單據" @click="cancel" />
         <q-btn v-if="approval?.canWithdraw" outline color="primary" label="撤回" @click="withdraw" />
         <q-btn v-if="detail.canEdit" outline color="primary" icon="edit" label="編輯" @click="editing = true" />
+        <q-btn
+          v-if="ecr && form.category === 'APPROVED' && auth.can('change.document.create')"
+          color="primary"
+          label="建立 ECN"
+          @click="startEcn"
+        />
+        <q-btn v-if="ecn?.canClose" color="primary" label="結案" @click="closeEcn" />
         <q-btn v-if="approval?.canSubmit" color="primary" icon="send" label="送簽" @click="submit" />
         <q-btn
           v-for="s in detail.manualStates"
@@ -221,7 +272,7 @@ onMounted(load)
       </div>
     </page-header>
     <q-banner v-if="problems.length" class="bg-red-1 text-negative q-mb-md" rounded role="alert">
-      無法送簽：
+      無法{{ failed }}：
       <ul class="q-my-none q-pl-lg">
         <li v-for="p in problems" :key="p">{{ p }}</li>
       </ul>
@@ -231,7 +282,9 @@ onMounted(load)
     <q-card flat bordered>
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="內容與附件" />
+        <q-tab v-if="ecn" name="sources" :label="`來源 ECR（${ecn.ecrs.length}）`" />
         <q-tab v-if="change" name="items" :label="`變更項目（${change.items.length}）`" />
+        <q-tab v-if="ecn" name="tasks" :label="`執行項目（${ecn.tasks.length}）`" />
         <q-tab v-if="ecr" name="items" :label="`受影響項目（${ecr.items.length}）`" />
         <q-tab v-if="review" name="review" label="階段檢查" />
         <q-tab name="approval" label="簽核" />
@@ -260,6 +313,10 @@ onMounted(load)
               <dt>{{ f.label }}</dt>
               <dd class="prewrap"><template v-if="!detail.values[f.key]"><span class="text-grey-8">{{ f.requiredAt === 'SUBMIT' && detail.canEdit ? '（送簽前必填）' : '—' }}</span></template><router-link v-else-if="REFERENCES[f.dataType]?.path && detail.values[f.key]!.text" :to="`${REFERENCES[f.dataType]!.path}/${detail.values[f.key]!.value}`">{{ detail.values[f.key]!.text }}</router-link><template v-else>{{ detail.values[f.key]!.text ?? '（資料已刪除）' }}</template></dd>
             </template>
+            <template v-if="form.effectiveDate">
+              <dt>生效日</dt>
+              <dd>{{ form.effectiveDate }}</dd>
+            </template>
             <dt>建立時間</dt>
             <dd>{{ formatTime(form.createdAt) }}</dd>
             <template v-if="form.closedAt">
@@ -281,9 +338,12 @@ onMounted(load)
           />
         </q-tab-panel>
         <q-tab-panel name="items">
-          <change-panel v-if="change" :form-id="id" :change="change" @changed="changeItems" />
+          <change-panel v-if="change" :form-id="id" :change="change" :suggestions="ecn?.suggestions" @changed="changeItems" />
+          <impact-view v-if="ecn && change?.items.length" :impact="ecn.impact" />
           <ecr-panel v-if="ecr" :form-id="id" :ecr="ecr" @changed="changeEcr" />
         </q-tab-panel>
+        <q-tab-panel name="sources"><source-panel v-if="ecn" :form-id="id" :ecn="ecn" @changed="changeEcn" /></q-tab-panel>
+        <q-tab-panel name="tasks"><task-panel v-if="ecn" :form-id="id" :ecn="ecn" @changed="changeEcn" /></q-tab-panel>
         <q-tab-panel name="review"><review-panel v-if="review" :form-id="id" :review="review" :editable="detail.canEdit" @changed="changeReview" /></q-tab-panel>
         <q-tab-panel name="approval">
           <adoption-history v-if="adoption" :form-id="id" :adoption="adoption" @changed="load" />
@@ -294,6 +354,13 @@ onMounted(load)
       </q-tab-panels>
     </q-card>
     <form-dialog v-if="editing" :detail="detail" @close="editing = false" @saved="load" />
+    <form-dialog
+      v-if="ecnType"
+      :types="[ecnType]"
+      :ecr="form"
+      @close="ecnType = null"
+      @saved="router.push(`/forms/${$event}`)"
+    />
     <transfer-dialog v-if="transferring" :form="form" @close="transferring = false" @saved="load" />
   </template>
 </template>

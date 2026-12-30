@@ -1,0 +1,12 @@
+# 端對端測試的附加設定：加入程式關卡呼叫的外部程式。路徑以專案根目錄為準
+services:
+  program:
+    image: node:24-alpine
+    command: ["node", "/app/program.mjs"]
+    volumes:
+      - ./e2e/program.mjs:/app/program.mjs:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080').then(() => process.exit(0), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

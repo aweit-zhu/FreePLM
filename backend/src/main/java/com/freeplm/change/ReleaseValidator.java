@@ -40,7 +40,7 @@ class ReleaseValidator {
     }
 
     /** @param checkRequired 是否檢查必填的自訂屬性；只在送簽時檢查，簽核期間的設定變更不影響發行 */
-    List<FieldError> check(List<Item> items, LocalDate effectiveDate, boolean checkRequired) {
+    List<FieldError> check(ChangeType type, List<Item> items, LocalDate effectiveDate, boolean checkRequired) {
         List<FieldError> errors = new ArrayList<>();
         if (items.isEmpty()) {
             errors.add(new FieldError("items", "items_required", "至少需要一個項目"));
@@ -50,7 +50,7 @@ class ReleaseValidator {
             if (subject.heldBy() != null) {
                 add(errors, item, "checked_out", item.kind() == VersionKind.BOM ? "BOM " + subject.heldBy() : subject.heldBy());
             }
-            List<ProductRef> products = ec.products(item.kind(), item.subjectId());
+            List<ProductRef> products = type == ChangeType.ECN ? List.of() : ec.products(item.kind(), item.subjectId());
             if (!products.isEmpty()) {
                 add(errors, item, "ec_required", EcPolicy.message(item.label(), products));
             }

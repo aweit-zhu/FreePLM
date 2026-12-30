@@ -52,12 +52,12 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
     record FormSummary(long id, String formNumber, long typeId, String typeCode, String typeName, String title,
             String stateCode, String stateLabel, StateCategory category, long ownerId, String ownerName, boolean ownerActive,
             Long productId, Long projectId, String teamCode, String teamName, String cancelReason, String urgency,
-            Instant createdAt, Instant updatedAt, Instant closedAt, int version) {
+            LocalDate effectiveDate, Instant createdAt, Instant updatedAt, Instant closedAt, int version) {
 
         static FormSummary of(FormRow f) {
             return new FormSummary(f.id(), f.formNumber(), f.typeId(), f.typeCode(), f.typeName(), f.title(), f.stateCode(),
                     f.stateLabel(), f.category(), f.ownerId(), f.ownerName(), f.ownerActive(), f.productId(), f.projectId(),
-                    f.teamCode(), f.teamName(), f.cancelReason(), f.urgency(), f.createdAt(), f.updatedAt(), f.closedAt(), f.version());
+                    f.teamCode(), f.teamName(), f.cancelReason(), f.urgency(), f.effectiveDate(), f.createdAt(), f.updatedAt(), f.closedAt(), f.version());
         }
     }
 
@@ -113,7 +113,8 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
     public PageResult<FormListRow> find(FormFilter filter, PageQuery page) {
         FormFilter f = new FormFilter(Texts.orNull(filter.keyword()), filter.typeId(), filter.category(),
                 Texts.orNull(filter.state()), filter.ownerId(), filter.productId(), filter.projectId(),
-                filter.affectedProductId(), Texts.orNull(filter.item()), Texts.orNull(filter.urgency()));
+                filter.affectedProductId(), Texts.orNull(filter.item()), Texts.orNull(filter.urgency()), filter.effectiveFrom(),
+                filter.effectiveTo(), filter.relatedProductId(), filter.relatedProjectId(), filter.open());
         LocalDate today = BusinessDate.today();
         List<FormRow> rows = mapper.find(f, today, page.size(), page.offset());
         Map<Long, Map<String, FieldValue>> values = new HashMap<>();
@@ -297,7 +298,7 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
         }
         String permission = types.createPermission(form.typeId());
         boolean allowed = permission != null ? holders.holds(userId, permission)
-                : contents.extension(form.typeCode()).map(e -> e.allowsOwner(id, userId)).orElse(false);
+                : contents.extensions(form.typeCode()).stream().anyMatch(e -> e.allowsOwner(id, userId));
         if (!allowed) {
             throw ApiException.invalid("userId", "permission_required", person.displayName() + " 沒有建立這種單據的權限");
         }

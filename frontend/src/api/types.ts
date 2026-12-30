@@ -698,6 +698,8 @@ export interface FormSummary {
   cancelReason: string | null
   /** 只有 ECR 使用；尚未填寫時為空白。 */
   urgency: string | null
+  /** 發行後的生效日。 */
+  effectiveDate: string | null
   createdAt: string
   updatedAt: string
   closedAt: string | null
@@ -872,7 +874,7 @@ export interface ChangeItem {
 
 /** effectiveDate 發行後為生效日，發行前為現在完成簽核時的生效日，否決或取消後為 null。 */
 export interface ChangeView {
-  kind: VersionKind
+  kinds: VersionKind[]
   canEdit: boolean
   released: boolean
   effectiveDate: string | null
@@ -900,6 +902,45 @@ export interface EcrView {
   ecn: { id: number; formNumber: string } | null
   items: EcrItem[]
   impact: Impact
+}
+
+export interface EcrRef {
+  id: number
+  formNumber: string
+  title: string
+  urgency: string
+}
+
+/** ECR 提出、尚未加入 ECN 的項目。 */
+export interface EcnSuggestion {
+  kind: VersionKind
+  subjectId: number
+  number: string
+  name: string
+  ecrs: string
+  note: string
+}
+
+export interface EcnTask {
+  id: number
+  description: string
+  assigneeId: number
+  assigneeName: string
+  assigneeActive: boolean
+  dueDate: string
+  completedAt: string | null
+  result: string
+}
+
+/** canEdit 為可以增減 ECR，canPlan 為可以增減執行項目，canClose 為有權結案。 */
+export interface EcnView {
+  canEdit: boolean
+  canPlan: boolean
+  canClose: boolean
+  ecrs: EcrRef[]
+  suggestions: EcnSuggestion[]
+  impact: Impact
+  tasks: { task: EcnTask; canComplete: boolean }[]
 }
 
 /** 如何出庫：DRAFT 直接出庫、CHANGE 建立變更單據、ECR 須先提出 ECR、DENIED 不能出庫。 */

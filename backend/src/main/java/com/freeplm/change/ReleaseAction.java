@@ -57,7 +57,7 @@ class ReleaseAction implements FormActionHandler {
         ChangeForm form = mapper.findForm(context.formId());
         List<Item> items = mapper.findItems(form.id());
         LocalDate date = ReleaseValidator.effectiveDate(form);
-        List<FieldError> problems = validator.check(items, date, false);
+        List<FieldError> problems = validator.check(form.type(), items, date, false);
         if (!problems.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "release_failed", "目前不符合發行條件，沒有任何項目被發行", problems);
         }

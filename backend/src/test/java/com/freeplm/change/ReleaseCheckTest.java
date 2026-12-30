@@ -148,7 +148,7 @@ class ReleaseCheckTest extends ChangeFixture {
         finishedGood(productId, top);
         production(productId);
         long form = form("IC", Map.of());
-        assertThat(engineer.get("/api/changes/" + form + "/options?id=" + child).body().path("problem").isNull())
+        assertThat(engineer.get("/api/changes/" + form + "/options?kind=PART&id=" + child).body().path("problem").isNull())
                 .as("草稿 BOM 不計入").isTrue();
         jdbc.sql("UPDATE bom_revision SET status = 'RELEASED', effective_from = ? WHERE bom_id IN (?, ?)")
                 .params(JAN, lower, upper).update();
@@ -187,7 +187,7 @@ class ReleaseCheckTest extends ChangeFixture {
         finishedGood(productId, part);
         production(productId);
         long form = form("DC", Map.of());
-        assertThat(engineer.get("/api/changes/" + form + "/options?id=" + document).body().path("problem").isNull()).isTrue();
+        assertThat(engineer.get("/api/changes/" + form + "/options?kind=DOCUMENT&id=" + document).body().path("problem").isNull()).isTrue();
         jdbc.sql("INSERT INTO part_document (part_id, document_id) VALUES (?, ?)").params(part, document).update();
         assertThat(tryAdd(engineer, form, "DOCUMENT", document, "RELEASE").code()).isEqualTo("ec_required");
     }

@@ -74,7 +74,8 @@ class ChangeExtension implements FormExtension {
         locks.acquire();
         List<Item> items = mapper.findItems(formId);
         items.forEach(i -> versions.lockSubject(i.kind(), i.subjectId()));
-        return validator.check(items, ReleaseValidator.effectiveDate(mapper.findForm(formId)), true);
+        ChangeForm form = mapper.findForm(formId);
+        return validator.check(form.type(), items, ReleaseValidator.effectiveDate(form), true);
     }
 
     @Override

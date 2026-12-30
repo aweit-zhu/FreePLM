@@ -2,7 +2,7 @@
 
 給中小型製造業使用的產品生命週期管理系統（PLM）。把零件、BOM、圖面文件和工程變更放在同一個地方，每次改版都有簽核、版次和完整的異動紀錄。
 
-> **開發中。** 目前完成專案骨架，以及登入、人員、角色權限、稽核紀錄、產品與專案、零件、BOM、文件、階段審查、單據架構、簽核流程、單項變更單據、ECR 與全域搜尋。ECN 已完成規格與介面原型，依[工作清單](openspec/changes/add-plm-core/tasks.md)逐步實作。
+> **開發中。** 目前完成專案骨架，以及登入、人員、角色權限、稽核紀錄、產品與專案、零件、BOM、文件、階段審查、單據架構、簽核流程、單項變更單據、ECR、ECN 與全域搜尋，可以走完零件發行到工程變更結案的主流程。其餘功能依[工作清單](openspec/changes/add-plm-core/tasks.md)逐步實作。
 
 ![角色與權限設定](docs/images/roles.png)
 
@@ -19,7 +19,7 @@
 | 文件與圖面 | 上傳、PDF 與圖片預覽、版次、關聯零件、下載舊版前提醒，可增加多個儲存位置。以 Document Change 發行與改版 | 基本功能完成 |
 | 單據架構 | 編號規則、自訂屬性、狀態切換、附件、留言、取消與移交；可自行增加單據類型，清單與表單依設定產生。設定畫面於後續實作 | 基本功能完成 |
 | 單項變更單據 | Item Change、BOM Apply、Document Change：由資料頁出庫或自行開單，在單據內修改並檢視差異，核准後依生效日一次發行；零件改版須由使用它的 BOM 申請人確認採用 | 基本功能完成 |
-| 工程變更 | ECR 記錄變更原因與影響評估，並依 BOM 自動列出上層零件與受影響產品；ECN 於後續實作 | ECR 完成 |
+| 工程變更 | ECR 記錄變更原因與影響評估，並依 BOM 自動列出上層零件與受影響產品。核准後開立 ECN，同時處理零件、BOM 與文件，發行後追蹤執行項目，全部完成才能結案 | 基本功能完成 |
 | 簽核流程 | 拖曳設定關卡、會簽與或簽、條件略過、代理與改派、呼叫內建或外部程式的關卡。外部程式的設定畫面與通知鈴鐺於後續實作 | 基本功能完成 |
 | 其他 | 進階搜尋、供應商、通知、儀表板、Excel 匯入匯出 | 規劃完成 |
 
@@ -164,6 +164,17 @@ npm test
 npm run build
 ```
 
+主流程的瀏覽器測試會用 Docker 另外啟動一套系統（<http://localhost:18088>），從零件發行、進入量產、ECR、ECN 一路執行到結案，不影響 8088 的資料：
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium   # 第一次才需要；也可以設定 E2E_CHANNEL=msedge 使用電腦上的瀏覽器
+npm run up
+npm test
+npm run down                      # 移除測試環境與它的資料
+```
+
 ### 常見問題
 
 | 狀況 | 處理方式 |
@@ -183,7 +194,7 @@ npm run build
 | 前端 | Vue 3、TypeScript、Quasar、Pinia、Vite |
 | 後端 | Java 17、Spring Boot 4.1、Spring Security、MyBatis |
 | 資料庫 | PostgreSQL 17、Flyway |
-| 測試 | JUnit、Testcontainers、Vitest |
+| 測試 | JUnit、Testcontainers、Vitest、Playwright |
 | 執行 | Docker Compose、Nginx |
 
 ## 架構設計
@@ -237,8 +248,9 @@ backend/             Spring Boot
     ├── approval/    簽核流程、送簽、代理與改派
     ├── phase/       階段審查與檢查項目
     ├── ecr/         ECR 的內容與受影響項目
+    ├── ecn/         ECN 的來源 ECR、執行項目與結案
     ├── impact/      受影響的上層零件與產品
-    ├── change/      單項變更單據、發行檢查與 BOM 採用確認
+    ├── change/      單項變更單據與 ECN 共用的變更項目、發行檢查與 BOM 採用確認
     ├── integration/ 內建與外部程式、簽章
     ├── storage/     檔案儲存、類型檢查與儲存位置
     ├── notification/ 站內通知
@@ -251,6 +263,7 @@ frontend/src/        Vue 3 + Quasar
 ├── components/      共用元件
 ├── pages/           頁面
 └── router/          路由與左側選單
+e2e/                 主流程的瀏覽器測試（Playwright）
 docs/                架構設計、ER Model 與介面原型
 ├── diagrams/        產生架構圖與 ER 圖的程式
 └── images/          圖片與畫面截圖

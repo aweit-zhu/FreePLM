@@ -1,0 +1,17 @@
+{
+  "name": "freeplm-e2e",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "stack": "docker compose -p freeplm-e2e -f ../docker-compose.yml -f compose.yml --env-file test.env",
+    "up": "npm run -s stack -- up -d --build --wait",
+    "test": "playwright test",
+    "down": "npm run -s stack -- down -v --rmi local"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

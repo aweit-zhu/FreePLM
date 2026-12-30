@@ -58,9 +58,9 @@ class ChangeController {
     }
 
     @GetMapping("/{formId}/options")
-    AddOptions options(@PathVariable long formId, @RequestParam(required = false) Long id,
+    AddOptions options(@PathVariable long formId, @RequestParam VersionKind kind, @RequestParam(required = false) Long id,
             @RequestParam(required = false) Long partId, @AuthenticationPrincipal CurrentUser me) {
-        return service.options(formId, id, partId, me);
+        return service.options(formId, kind, id, partId, me);
     }
 
     @PostMapping("/{formId}/items")

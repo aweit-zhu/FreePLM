@@ -2,7 +2,7 @@
 
 <!-- 此檔案由 docs/diagrams/build.mjs 產生，請勿直接修改 -->
 
-共 71 張資料表，依功能分為 11 組，目前已建立 62 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
+共 71 張資料表，依功能分為 11 組，目前已建立 65 張。欄位用途見 [`architecture.html`](architecture.html) 的「DB 設計」。
 
 - 綠色是已建立的資料表，藍色是規劃中的資料表。點選圖片可以放大。
 - 連線由上層資料表連到下層的外鍵欄位；右端分岔表示多筆，直線表示最多一筆。
@@ -113,11 +113,11 @@
 
 | 資料表 | 說明 | 狀態 |
 | --- | --- | --- |
-| `ecr` | ECR 專屬資料；共用欄位改存 form | 規劃中 |
-| `ecr_item` | ECR 受影響項目 | 規劃中 |
+| `ecr` | ECR 專屬資料；共用欄位改存 form | 已建立 |
+| `ecr_item` | ECR 受影響項目 | 已建立 |
 | `release_form` | 發行類單據共用資料（Item Change、BOM Apply、Document Change、ECN） | 已建立 |
 | `form_item` | 發行類單據的受影響項目 | 已建立 |
-| `ecn_task` | ECN 執行項目 | 規劃中 |
+| `ecn_task` | ECN 執行項目 | 已建立 |
 | `doc_comment` | 單據留言 | 已建立 |
 
 ## 單據設定與共用單據

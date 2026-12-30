@@ -1,6 +1,7 @@
 package com.freeplm.change;
 
 import com.freeplm.access.CurrentUser;
+import com.freeplm.access.Permission;
 import com.freeplm.audit.AuditService;
 import com.freeplm.audit.AuditSubject;
 import com.freeplm.bom.BomService;
@@ -36,9 +37,9 @@ class ChangeService {
     }
 
     /**
-     * canEdit 為可以增減項目。effectiveDate 發行後為生效日，發行前為現在完成簽核時的生效日，否決或取消後為 null。
+     * kinds 為可以加入的項目種類，canEdit 為可以增減項目。effectiveDate 發行後為生效日，發行前為現在完成簽核時的生效日，否決或取消後為 null。
      */
-    record ChangeView(VersionKind kind, boolean canEdit, boolean released, LocalDate effectiveDate, List<ItemView> items) {
+    record ChangeView(List<VersionKind> kinds, boolean canEdit, boolean released, LocalDate effectiveDate, List<ItemView> items) {
     }
 
     /** problem 為不能加入單據的原因。 */
@@ -87,7 +88,7 @@ class ChangeService {
     public ChangeView view(long formId, CurrentUser me) {
         ChangeForm form = require(formId);
         boolean released = form.effectiveDate() != null;
-        return new ChangeView(form.type().kind, form.category() == StateCategory.DRAFT && form.ownerId() == me.id(), released,
+        return new ChangeView(form.type().kinds, form.category() == StateCategory.DRAFT && form.ownerId() == me.id(), released,
                 released ? form.effectiveDate() : form.category().closed() ? null : ReleaseValidator.effectiveDate(form),
                 mapper.findItems(formId).stream().map(i -> view(i)).toList());
     }
@@ -99,18 +100,18 @@ class ChangeService {
                 working ? s.latest().status() : null, i.active() && working ? s.heldBy() : null, i.stockDisposition(), diffs.find(i));
     }
 
-    /** 選擇項目後，可以使用的處理方式。partId 只用於 BOM Apply：零件還沒有 BOM 時，加入後會建立 A.1。 */
+    /** 選擇項目後，可以使用的處理方式。partId 只用於 BOM：零件還沒有 BOM 時，加入後會建立 A.1。 */
     @Transactional(readOnly = true)
-    public AddOptions options(long formId, Long id, Long partId, CurrentUser me) {
-        VersionKind kind = require(formId).type().kind;
+    public AddOptions options(long formId, VersionKind kind, Long id, Long partId, CurrentUser me) {
+        ChangeType type = require(formId).type();
         Long subjectId = subjectId(kind, id, partId);
         if (subjectId == null) {
-            List<ProductRef> products = ec.products(VersionKind.PART, partId);
+            List<ProductRef> products = type == ChangeType.ECN ? List.of() : ec.products(VersionKind.PART, partId);
             return new AddOptions(List.of(Action.RELEASE), products.isEmpty() ? null : EcPolicy.message("這個零件", products));
         }
         Subject s = requireSubject(kind, subjectId);
         List<Action> actions = s.released() ? List.of(Action.REVISE, Action.OBSOLETE) : List.of(Action.RELEASE);
-        ApiException problem = problem(s, subjectId, actions.get(0), me);
+        ApiException problem = problem(type, s, subjectId, actions.get(0), me);
         return new AddOptions(actions, problem == null ? null : problem.getMessage());
     }
 
@@ -119,8 +120,8 @@ class ChangeService {
     @Transactional
     public ChangeView addItem(long formId, VersionKind kind, Long id, Long partId, Action action, CurrentUser me) {
         ChangeForm form = requireEditable(formId, me);
-        if (kind != form.type().kind) {
-            throw ApiException.conflict("wrong_kind", "這張單據只能處理" + form.type().kind.label() + "，" + kind.label() + "請使用 "
+        if (!form.type().kinds.contains(kind)) {
+            throw ApiException.conflict("wrong_kind", "這張單據只能處理" + form.type().kinds.get(0).label() + "，" + kind.label() + "請使用 "
                     + kind.changeForm());
         }
         Long existing = subjectId(kind, id, partId);
@@ -134,7 +135,7 @@ class ChangeService {
         if (subject == null) {
             throw ApiException.invalid("id", "item_not_found", "選擇的" + kind.label() + "不存在");
         }
-        ApiException problem = problem(subject, subjectId, action, me);
+        ApiException problem = problem(form.type(), subject, subjectId, action, me);
         if (problem != null) {
             throw problem;
         }
@@ -147,8 +148,11 @@ class ChangeService {
         return revisionId;
     }
 
-    /** 不能以指定方式加入單據的原因，可以加入時為 null。 */
-    private ApiException problem(Subject s, long subjectId, Action action, CurrentUser me) {
+    /**
+     * 不能以指定方式加入單據的原因，可以加入時為 null。ECN 可以同時處理三種資料，因此以建立 ECN 的權限代替各資料的編輯權限；
+     * 修改內容時仍須有該資料的編輯權限。
+     */
+    private ApiException problem(ChangeType type, Subject s, long subjectId, Action action, CurrentUser me) {
         String label = label(s);
         if (s.formId() != null) {
             return ApiException.conflict("item_occupied", label + " 已在單據 " + s.formNumber() + " 處理中");
@@ -162,11 +166,12 @@ class ChangeService {
         if (action != Action.RELEASE && !s.released()) {
             return ApiException.conflict("not_released", label + " 尚未發行，請使用發行");
         }
-        String denied = policy.denied(me, versions.permission(s.kind()), s.latest().productIds());
+        String denied = policy.denied(me,
+                type == ChangeType.ECN ? Permission.CHANGE_DOCUMENT_CREATE : versions.permission(s.kind()), s.latest().productIds());
         if (denied != null) {
             return ApiException.forbidden("not_editable", denied);
         }
-        List<ProductRef> products = ec.products(s.kind(), subjectId);
+        List<ProductRef> products = type == ChangeType.ECN ? List.of() : ec.products(s.kind(), subjectId);
         return products.isEmpty() ? null : new ApiException(HttpStatus.CONFLICT, "ec_required", EcPolicy.message(label, products),
                 products.stream().map(p -> new FieldError(null, "ec_required", p.code() + " " + p.name())).toList());
     }
@@ -211,11 +216,12 @@ class ChangeService {
     @Transactional(readOnly = true)
     public CheckoutOptions checkoutOptions(VersionKind kind, long id, CurrentUser me) {
         Subject s = requireSubject(kind, id);
-        String type = ChangeType.of(kind).name();
+        ChangeType changeType = ChangeType.of(kind);
+        String type = changeType.name();
         if (!s.latest().status().equals("RELEASED")) {
             return new CheckoutOptions(CheckoutMode.DRAFT, null, s.formId(), s.formNumber(), type, List.of(), null);
         }
-        ApiException problem = problem(s, id, Action.REVISE, me);
+        ApiException problem = problem(changeType, s, id, Action.REVISE, me);
         if (problem != null && problem.code().equals("ec_required")) {
             return new CheckoutOptions(CheckoutMode.ECR, problem.getMessage(), null, null, type, ec.products(kind, id),
                     forms.creatable("ECR", me));
@@ -236,7 +242,7 @@ class ChangeService {
             throw ApiException.conflict("not_released", subject.formNumber() == null ? label(subject) + " 是草稿，可以直接出庫"
                     : label(subject) + " 已在單據 " + subject.formNumber() + " 處理中");
         }
-        ApiException problem = problem(subject, id, Action.REVISE, me);
+        ApiException problem = problem(ChangeType.of(kind), subject, id, Action.REVISE, me);
         if (problem != null) {
             throw problem;
         }

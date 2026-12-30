@@ -21,6 +21,11 @@ public interface FormExtension {
     /** 狀態切換時處理專屬資料，丟出例外時整個操作不成立。actorId 為空代表由系統觸發。 */
     void onTransition(long formId, FormEvent event, Long actorId);
 
+    /** 單據進入完成或終止狀態時處理專屬資料，在 {@link #onTransition} 之後執行。丟出例外時整個操作不成立。 */
+    default void onClosed(long formId, StateCategory category, Long actorId) {
+        // 大多數單據不需要處理
+    }
+
     /** 目前的狀態不能執行這個事件時，專屬資料造成的原因；沒有時為 null，使用一般說明。 */
     default String blockedReason(long formId, FormEvent event) {
         return null;

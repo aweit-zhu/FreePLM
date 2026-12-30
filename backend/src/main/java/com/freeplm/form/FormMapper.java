@@ -18,20 +18,25 @@ import tools.jackson.databind.JsonNode;
 @Mapper
 interface FormMapper {
 
-    /** teamCode 與 teamName 為負責的產品或專案。urgency 只有 ECR 使用，尚未填寫時為空白，其他單據為 null。 */
+    /** teamCode 與 teamName 為負責的產品或專案。urgency 只有 ECR 使用，尚未填寫時為空白，其他單據為 null。effectiveDate 為發行後的生效日。 */
     record FormRow(long id, String formNumber, long typeId, String typeCode, String typeName, long typeVersionId,
             String title, String stateCode, String stateLabel, StateCategory category, long ownerId, String ownerName,
             boolean ownerActive, Long productId, Long projectId, String teamCode, String teamName, JsonNode attributes,
-            String cancelReason, String urgency, Instant createdAt, Instant updatedAt, Instant closedAt, int version) {
+            String cancelReason, String urgency, LocalDate effectiveDate, Instant createdAt, Instant updatedAt, Instant closedAt, int version) {
 
         TeamSubject team() {
             return new TeamSubject(productId, projectId);
         }
     }
 
-    /** affectedProductId 為受影響產品，item 為受影響項目的料號或文件編號，urgency 只適用 ECR。 */
+    /**
+     * affectedProductId 為受影響產品，item 為受影響項目的料號或文件編號，urgency 只適用 ECR。
+     * relatedProductId 為負責或影響這個產品的單據；relatedProjectId 為專案負責的單據，加上其對應產品的單據。
+     * open 為 true 時只列出進行中的單據。
+     */
     record FormFilter(String keyword, Long typeId, StateCategory category, String state, Long ownerId, Long productId,
-            Long projectId, Long affectedProductId, String item, String urgency) {
+            Long projectId, Long affectedProductId, String item, String urgency, LocalDate effectiveFrom, LocalDate effectiveTo,
+            Long relatedProductId, Long relatedProjectId, Boolean open) {
     }
 
     /** active 為 false 代表人員已停用；其他資料一律為 true。 */
@@ -52,15 +57,26 @@ interface FormMapper {
             JOIN form_state s ON s.type_version_id = f.type_version_id AND s.state_code = f.state_code
             JOIN app_user u ON u.id = f.owner_id
             LEFT JOIN product p ON p.id = f.product_id LEFT JOIN project j ON j.id = f.project_id
-            LEFT JOIN ecr ON ecr.form_id = f.id
+            LEFT JOIN ecr ON ecr.form_id = f.id LEFT JOIN release_form r ON r.form_id = f.id
             """;
     String FORM = """
             SELECT f.id, f.form_number, t.id AS type_id, t.code AS type_code, v.name AS type_name, f.type_version_id, f.title,
                    f.state_code, s.label AS state_label, s.category, f.owner_id, u.display_name AS owner_name,
                    u.active AS owner_active, f.product_id, f.project_id, COALESCE(p.code, j.code) AS team_code,
-                   COALESCE(p.name, j.name) AS team_name, f.attributes, f.cancel_reason, ecr.urgency, f.created_at, f.updated_at,
+                   COALESCE(p.name, j.name) AS team_name, f.attributes, f.cancel_reason, ecr.urgency, r.effective_date, f.created_at, f.updated_at,
                    f.closed_at, f.version
             """ + FROM;
+    /** 影響指定產品的單據：由產品的成品與專用零件沿 BOM 向下，找出包含這些零件、BOM 或相關文件的單據。 */
+    String AFFECTED = "f.id IN (WITH RECURSIVE target(product_id) AS (";
+    String AFFECTED_END = """
+            ), down(part_id) AS (
+                SELECT part_id FROM product_item WHERE product_id IN (SELECT product_id FROM target)
+                UNION SELECT part_id FROM part_product WHERE product_id IN (SELECT product_id FROM target)
+                UNION SELECT l.part_id FROM down JOIN active_bom_link(#{today}) l ON l.parent_part_id = down.part_id)
+            SELECT i.form_id FROM form_subject i LEFT JOIN bom b ON b.id = i.bom_id
+            LEFT JOIN part_document x ON x.document_id = i.document_id
+            WHERE COALESCE(i.part_id, b.part_id, x.part_id) IN (SELECT part_id FROM down))
+            """;
     String FILTER = """
             <where>
               <if test="f.keyword != null">
@@ -78,16 +94,18 @@ interface FormMapper {
                     LEFT JOIN part ip ON ip.id = COALESCE(i.part_id, b.part_id) LEFT JOIN document d ON d.id = i.document_id
                     WHERE strpos(lower(COALESCE(ip.part_number, d.document_number)), lower(#{f.item})) > 0)
               </if>
-              <if test="f.affectedProductId != null">
-                AND f.id IN (
-                    WITH RECURSIVE down(part_id) AS (
-                        SELECT part_id FROM product_item WHERE product_id = #{f.affectedProductId}
-                        UNION SELECT part_id FROM part_product WHERE product_id = #{f.affectedProductId}
-                        UNION SELECT l.part_id FROM down JOIN active_bom_link(#{today}) l ON l.parent_part_id = down.part_id)
-                    SELECT i.form_id FROM form_subject i LEFT JOIN bom b ON b.id = i.bom_id
-                    LEFT JOIN part_document x ON x.document_id = i.document_id
-                    WHERE COALESCE(i.part_id, b.part_id, x.part_id) IN (SELECT part_id FROM down))
-              </if>
+              <if test="f.effectiveFrom != null">AND r.effective_date &gt;= #{f.effectiveFrom}</if>
+              <if test="f.effectiveTo != null">AND r.effective_date &lt;= #{f.effectiveTo}</if>
+              <if test="f.open == true">AND s.category NOT IN ('COMPLETED', 'TERMINATED')</if>
+              <if test="f.affectedProductId != null">AND (""" + AFFECTED + "SELECT #{f.affectedProductId}::bigint" + AFFECTED_END + """
+                )</if>
+              <if test="f.relatedProductId != null">AND (f.product_id = #{f.relatedProductId} OR\s"""
+            + AFFECTED + "SELECT #{f.relatedProductId}::bigint" + AFFECTED_END + """
+                )</if>
+              <if test="f.relatedProjectId != null">AND (f.project_id = #{f.relatedProjectId}
+                OR f.product_id IN (SELECT product_id FROM project_product WHERE project_id = #{f.relatedProjectId}) OR\s"""
+            + AFFECTED + "SELECT product_id FROM project_product WHERE project_id = #{f.relatedProjectId}" + AFFECTED_END + """
+                )</if>
             </where>
             """;
 
