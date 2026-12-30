@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
-import type { BomDetail, BomWarning, Option, Page, PartRow } from '@/api/types'
+import type { BomDetail, BomLine, BomWarning, Option, Page, PartRow } from '@/api/types'
 import AttributeInputs from '@/components/AttributeInputs.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
+import { isReleased } from '@/pages/parts/parts'
 import { toInputs } from '@/utils/attributes'
 import { notifyError } from '@/utils/notify'
 import { type EditLine, isPositiveInteger, isQuantity, nextLineNo, sortLines, toBody, toEditLine } from './structure'
@@ -24,6 +25,29 @@ const parts = reactive(
   new Map(props.detail.components.map((c) => [c.id, { partNumber: c.partNumber, name: c.name, uomCode: c.uomCode, obsolete: !!c.obsoleteFrom }])),
 )
 const partOf = (id: number) => parts.get(id) ?? { partNumber: '（找不到零件）', name: '', uomCode: '', obsolete: false }
+/** 移除後可以復原的內容：前一個已發行版次，尚未發行過時為開始編輯時的內容。 */
+const base = ref<BomLine[]>(content.lines)
+const removed = computed(() => base.value.filter((b) => !lines.value.some((l) => l.partId === b.partId)))
+onMounted(async () => {
+  const previous = props.detail.revisions.slice(1).find(isReleased)
+  if (!previous) return
+  try {
+    const found = await api.get<BomDetail>(`/boms/${props.detail.bom.id}`, { revisionId: previous.id })
+    for (const c of found.components) {
+      if (!parts.has(c.id)) parts.set(c.id, { partNumber: c.partNumber, name: c.name, uomCode: c.uomCode, obsolete: !!c.obsoleteFrom })
+    }
+    base.value = found.content.lines
+  } catch (e) {
+    notifyError(e)
+  }
+})
+
+/** 項次已被使用時接在最後。 */
+function restore(line: BomLine) {
+  const used = lines.value.some((l) => Number(l.lineNo) === line.lineNo)
+  lines.value = sortLines([...lines.value, toEditLine({ ...line, lineNo: used ? nextLineNo(lines.value) : line.lineNo })])
+}
+
 const adding = ref<Option | null>(null)
 const addingSubstitute = ref<Option | null>(null)
 
@@ -261,6 +285,13 @@ function moveSubstitute(line: EditLine, index: number) {
     </tbody>
   </q-markup-table>
   <p v-else class="text-grey-8 q-mt-md">還沒有子零件。</p>
+  <section v-if="removed.length" class="q-mt-md" aria-label="已移除的子零件">
+    <div class="text-weight-medium">已移除的子零件</div>
+    <div v-for="r in removed" :key="r.partId" class="row items-center q-gutter-x-sm">
+      <s>{{ partOf(r.partId).partNumber }} {{ partOf(r.partId).name }}，用量 {{ r.quantity }}</s>
+      <q-btn flat dense color="primary" label="復原" :aria-label="`復原 ${partOf(r.partId).partNumber}`" @click="restore(r)" />
+    </div>
+  </section>
 </template>
 
 <style scoped>

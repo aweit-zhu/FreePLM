@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api } from '@/api/client'
-import type { ApprovalInbox } from '@/api/types'
+import type { AdoptionTask, ApprovalInbox } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatTime } from '@/utils/audit'
@@ -11,10 +11,13 @@ import DelegationPanel from './DelegationPanel.vue'
 const auth = useAuthStore()
 const tab = ref('tasks')
 const data = ref<ApprovalInbox | null>(null)
+const adoptions = ref<AdoptionTask[]>([])
 
 onMounted(async () => {
   try {
-    data.value = await api.get<ApprovalInbox>('/approvals')
+    const [found, confirms] = await Promise.all([api.get<ApprovalInbox>('/approvals'), api.get<AdoptionTask[]>('/adoptions')])
+    adoptions.value = confirms
+    data.value = found
   } catch (e) {
     notifyError(e)
   }
@@ -25,7 +28,7 @@ onMounted(async () => {
   <page-header title="我的簽核" caption="輪到你簽核，或由你代理的單據。點選單據後可查看內容並簽核。" />
   <q-card flat bordered>
     <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
-      <q-tab name="tasks" :label="`待簽${data ? `（${data.tasks.length}）` : ''}`" />
+      <q-tab name="tasks" :label="`待簽${data ? `（${data.tasks.length + adoptions.length}）` : ''}`" />
       <q-tab
         v-if="auth.can('setting.workflow')"
         name="errors"
@@ -37,7 +40,7 @@ onMounted(async () => {
     <q-tab-panels v-model="tab" animated>
       <q-tab-panel name="tasks">
         <template v-if="data">
-          <p v-if="!data.tasks.length" class="text-grey-8 q-mb-none">目前沒有需要你簽核的單據。</p>
+          <p v-if="!data.tasks.length && !adoptions.length" class="text-grey-8 q-mb-none">目前沒有需要你簽核的單據。</p>
           <q-markup-table v-else flat wrap-cells>
             <thead>
               <tr>
@@ -58,6 +61,16 @@ onMounted(async () => {
                 <td>{{ t.ownerName }}</td>
                 <td>{{ formatTime(t.startedAt) }}</td>
                 <td>{{ t.dueDate }} <q-badge v-if="t.overdue" color="negative" label="逾期" /></td>
+              </tr>
+              <tr v-for="a in adoptions" :key="`${a.formId}-${a.assigneeId}`">
+                <td>
+                  <router-link :to="`/forms/${a.formId}`">{{ a.formNumber }} {{ a.title }}</router-link>
+                  <div class="text-caption text-grey-8">{{ a.typeName }}</div>
+                </td>
+                <td>BOM 採用確認（{{ a.boms }} 份）<template v-if="a.assigneeId !== auth.me?.id">（代 {{ a.assigneeName }}）</template></td>
+                <td>{{ a.ownerName }}</td>
+                <td>{{ formatTime(a.createdAt) }}</td>
+                <td>—</td>
               </tr>
             </tbody>
           </q-markup-table>

@@ -23,6 +23,11 @@ export const ACTION_LABELS: Record<string, string> = {
   TASK_REASSIGNED: '改派簽核',
   PROGRAM_RETRIED: '重新呼叫程式',
   PROGRAM_RESOLVED: '人工判定程式關卡',
+  REVISED: '改版',
+  REVISION_DELETED: '刪除草稿版次',
+  RELEASED: '發行',
+  OBSOLETED: '排定停用',
+  ADOPTION_REASSIGNED: '改派 BOM 採用確認',
   LOGIN: '登入成功',
   LOGIN_FAILED: '登入失敗',
   PASSWORD_CHANGED: '變更密碼',
@@ -118,6 +123,9 @@ const FIELD_LABELS: Record<string, string> = {
   maxAttempts: '最多嘗試次數',
   outputs: '回傳值',
   secretChanged: '更換金鑰',
+  effectiveFrom: '生效日',
+  obsoleteFrom: '停用日',
+  changeItems: '變更項目',
 }
 
 function text(value: unknown): string {

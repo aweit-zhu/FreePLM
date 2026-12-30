@@ -3,6 +3,7 @@ package com.freeplm.version;
 import com.freeplm.access.CurrentUser;
 import com.freeplm.access.Permission;
 import com.freeplm.audit.AuditService;
+import com.freeplm.common.ApiException.FieldError;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +48,12 @@ public interface VersionedData {
 
     /** 以最新資料完整檢查後寫入正式表，並將小版本加 1。 */
     void apply(Head head, JsonNode content, CurrentUser me);
+
+    /** 複製 fromRevisionId 的完整內容，建立在庫的草稿版次。 */
+    long insertNext(long fromRevisionId, String rev, int revSeq, long actorId);
+
+    /** 送簽與發行時對內容的檢查。checkRequired 為 false 時不檢查必填的自訂屬性。 */
+    List<FieldError> findSubmitProblems(long revisionId, boolean checkRequired);
 
     Description describe(JsonNode content);
 

@@ -277,6 +277,8 @@ export interface PartRevision {
   changeNote: string
   updatedAt: string
   updatedByName: string | null
+  releasedFormId: number | null
+  releasedFormNumber: string | null
 }
 
 export interface PartDetail {
@@ -292,6 +294,8 @@ export interface PartDetail {
     scope: PartScope
     obsoleteFrom: string | null
     obsolete: boolean
+    obsoleteFormId: number | null
+    obsoleteFormNumber: string | null
     version: number
   }
   products: Ref[]
@@ -429,7 +433,15 @@ export interface DocumentContent {
 }
 
 export interface DocumentDetail {
-  document: { id: number; documentNumber: string; type: DocumentType; obsoleteFrom: string | null; obsolete: boolean }
+  document: {
+    id: number
+    documentNumber: string
+    type: DocumentType
+    obsoleteFrom: string | null
+    obsolete: boolean
+    obsoleteFormId: number | null
+    obsoleteFormNumber: string | null
+  }
   revisions: DocumentRevision[]
   revisionId: number
   content: DocumentContent
@@ -492,6 +504,8 @@ export interface BomRevision {
   changeNote: string
   updatedAt: string
   updatedByName: string | null
+  releasedFormId: number | null
+  releasedFormNumber: string | null
 }
 
 export interface BomSubstitute {
@@ -533,7 +547,16 @@ export interface BomWarning {
 }
 
 export interface BomDetail {
-  bom: { id: number; partId: number; partNumber: string; name: string; obsoleteFrom: string | null; obsolete: boolean }
+  bom: {
+    id: number
+    partId: number
+    partNumber: string
+    name: string
+    obsoleteFrom: string | null
+    obsolete: boolean
+    obsoleteFormId: number | null
+    obsoleteFormNumber: string | null
+  }
   revisions: BomRevision[]
   revisionId: number
   content: BomContent
@@ -793,6 +816,84 @@ export interface FormApproval {
   canResolve: boolean
   tasks: MyTask[]
   rounds: ApprovalRound[]
+}
+
+// ---- 發行類單據 ----
+
+export type ChangeAction = 'RELEASE' | 'REVISE' | 'OBSOLETE'
+export type StockDisposition = 'USE_UP' | 'REWORK' | 'SCRAP' | 'NO_IMPACT'
+
+/** diff 為與前一個已發行版次的差異，停用時為 null；previous 於首次發行時為 null。 */
+export interface ChangeItem {
+  id: number
+  kind: VersionKind
+  subjectId: number
+  number: string
+  name: string
+  action: ChangeAction
+  revisionId: number | null
+  status: 'DRAFT' | 'IN_REVIEW' | 'RELEASED' | null
+  heldBy: string | null
+  stockDisposition: StockDisposition | null
+  diff: { previous: string | null; version: string; comparison: Comparison } | null
+}
+
+/** effectiveDate 發行後為生效日，發行前為現在完成簽核時的生效日，否決或取消後為 null。 */
+export interface ChangeView {
+  kind: VersionKind
+  canEdit: boolean
+  released: boolean
+  effectiveDate: string | null
+  items: ChangeItem[]
+}
+
+/** 如何出庫：DRAFT 直接出庫、CHANGE 建立變更單據、ECR 須先提出 ECR、DENIED 不能出庫。 */
+export interface CheckoutOptions {
+  mode: 'DRAFT' | 'CHANGE' | 'ECR' | 'DENIED'
+  message: string | null
+  formId: number | null
+  formNumber: string | null
+  typeCode: string
+  products: Ref[]
+  ecrTypeId: number | null
+}
+
+export interface AdoptionConfirm {
+  id: number
+  roundNo: number
+  partId: number
+  partNumber: string
+  bomId: number
+  bomPartNumber: string
+  bomPartName: string
+  assigneeId: number
+  assigneeName: string
+  assigneeActive: boolean
+  result: 'PENDING' | 'AGREED' | 'DISAGREED' | 'CANCELLED' | 'REASSIGNED'
+  actedBy: number | null
+  actedByName: string | null
+  actedAt: string | null
+  comment: string
+  createdAt: string
+}
+
+/** tasks 為登入者可以處理的確認；delegator 為被代理人，自己的待辦為 null。 */
+export interface Adoption {
+  tasks: { assigneeId: number; delegator: string | null; boms: number }[]
+  canReassign: boolean
+  confirms: AdoptionConfirm[]
+}
+
+export interface AdoptionTask {
+  formId: number
+  formNumber: string
+  title: string
+  typeName: string
+  ownerName: string
+  assigneeId: number
+  assigneeName: string
+  boms: number
+  createdAt: string
 }
 
 export interface Delegation {

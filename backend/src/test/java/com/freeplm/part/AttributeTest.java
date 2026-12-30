@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.freeplm.ApiClient;
 import com.freeplm.common.ApiException.FieldError;
+import com.freeplm.version.VersionKind;
+import com.freeplm.version.VersionService;
 import com.freeplm.common.BusinessDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 class AttributeTest extends PartFixture {
 
     @Autowired
-    PartService service;
+    VersionService versions;
 
     /** 屬性會影響其他測試的零件，因此測試後停用。 */
     @AfterEach
@@ -221,17 +223,17 @@ class AttributeTest extends PartFixture {
         long id = attribute(body);
         String name = name();
         assertThat(update(engineer, part, partBody(name)).status()).as("未填寫仍可儲存").isEqualTo(200);
-        assertThat(service.findSubmitProblems(part)).extracting(FieldError::message)
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(part), true)).extracting(FieldError::message)
                 .containsExactly(number(part) + " 未填寫「" + label + "」");
         assertThat(update(engineer, part, withValues(name, Map.of(id, "0"))).status()).isEqualTo(200);
-        assertThat(service.findSubmitProblems(part)).isEmpty();
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(part), true)).isEmpty();
 
         // 縮小適用分類後不再要求，既有內容保留
         long unfilled = createPart(name());
-        assertThat(service.findSubmitProblems(unfilled)).hasSize(1);
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(unfilled), true)).hasSize(1);
         body.put("categoryIds", List.of(category(null, unique("D"))));
         assertThat(change(id, body).status()).isEqualTo(200);
-        assertThat(service.findSubmitProblems(unfilled)).isEmpty();
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(unfilled), true)).isEmpty();
         assertThat(values(part).path("" + id).asInt(-1)).isZero();
         assertThat(detail(unfilled).path("attributes").findValuesAsString("id")).doesNotContain("" + id);
         assertThat(detail(part).path("attributes").findValuesAsString("id")).contains("" + id);

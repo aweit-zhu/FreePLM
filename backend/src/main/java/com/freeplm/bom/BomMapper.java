@@ -36,11 +36,12 @@ interface BomMapper {
     record BomFilter(String keyword, String state, Boolean checkedOut) {
     }
 
-    record BomInfo(long id, long partId, String partNumber, String name, LocalDate obsoleteFrom, boolean obsolete) {
+    record BomInfo(long id, long partId, String partNumber, String name, LocalDate obsoleteFrom, boolean obsolete,
+            Long obsoleteFormId, String obsoleteFormNumber) {
     }
 
     record RevisionRow(long id, String rev, int iterationNo, BomState state, LocalDate effectiveFrom, String changeNote,
-            Instant updatedAt, String updatedByName) {
+            Instant updatedAt, String updatedByName, Long releasedFormId, String releasedFormNumber) {
     }
 
     /** 零件在 BOM 中顯示與檢查所需的資料，名稱取自最新版次。obsoleteFrom 有值代表已停用或已排定停用。 */
@@ -109,18 +110,21 @@ interface BomMapper {
 
     @Select("""
             SELECT b.id, b.part_id, p.part_number, v.name, b.obsolete_from,
-                   COALESCE(#{today} >= b.obsolete_from, false) AS obsolete
+                   COALESCE(#{today} >= b.obsolete_from, false) AS obsolete, b.obsolete_form_id,
+                   f.form_number AS obsolete_form_number
             FROM bom b JOIN part p ON p.id = b.part_id JOIN part_revision_at(#{today}, true) v ON v.part_id = p.id
+            LEFT JOIN form f ON f.id = b.obsolete_form_id
             WHERE b.id = #{id}
             """)
     BomInfo findBom(@Param("id") long id, @Param("today") LocalDate today);
 
     @Select("""
             SELECT r.id, r.rev, r.iteration_no, r.effective_from, r.change_note, r.updated_at,
-                   u.display_name AS updated_by_name,
+                   u.display_name AS updated_by_name, r.released_form_id, f.form_number AS released_form_number,
             """ + STATE + """
              AS state
-            FROM bom_revision r LEFT JOIN app_user u ON u.id = r.updated_by WHERE r.bom_id = #{bomId} ORDER BY r.rev_seq DESC
+            FROM bom_revision r LEFT JOIN app_user u ON u.id = r.updated_by LEFT JOIN form f ON f.id = r.released_form_id
+            WHERE r.bom_id = #{bomId} ORDER BY r.rev_seq DESC
             """)
     List<RevisionRow> findRevisions(@Param("bomId") long bomId, @Param("today") LocalDate today);
 
@@ -219,6 +223,15 @@ interface BomMapper {
             VALUES (#{bomId}, 'A', 1, #{actorId}, #{actorId}) RETURNING id
             """)
     long insertFirstRevision(@Param("bomId") long bomId, @Param("actorId") long actorId);
+
+    /** 複製版次的說明與屬性，建立草稿；明細另外新增。 */
+    @Select(affectData = true, value = """
+            INSERT INTO bom_revision (bom_id, rev, rev_seq, description, base_quantity, attributes, created_by, updated_by)
+            SELECT bom_id, #{rev}, #{seq}, description, base_quantity, attributes, #{actorId}, #{actorId}
+            FROM bom_revision WHERE id = #{from} RETURNING id
+            """)
+    long insertNextRevision(@Param("from") long fromRevisionId, @Param("rev") String rev, @Param("seq") int seq,
+            @Param("actorId") long actorId);
 
     @Update("""
             UPDATE bom_revision SET description = #{d.description}, base_quantity = #{d.baseQuantity},

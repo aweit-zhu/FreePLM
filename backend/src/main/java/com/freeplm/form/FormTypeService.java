@@ -90,6 +90,10 @@ class FormTypeService {
         return type;
     }
 
+    long idOf(String typeCode) {
+        return mapper.findTypes().stream().filter(t -> t.code().equals(typeCode)).findFirst().orElseThrow().id();
+    }
+
     private static boolean canCreate(TypeRow type, CurrentUser me) {
         return type.createPermission() != null && me.permissions().contains(type.createPermission());
     }
@@ -166,7 +170,7 @@ class FormTypeService {
         }
         FormConfig config = json.treeToValue(type.draft(), FormConfig.class);
         List<FieldError> errors = new ArrayList<>(
-                FormConfigRules.check(config, teams.activeRoles().keySet(), actions::exists));
+                FormConfigRules.check(config, teams.activeRoles().keySet(), h -> actions.available(h, type.code())));
         errors.addAll(approvals.checkPublish(id, type.code(), config));
         String conflict = mapper.findNameByPattern(id, config.numberPattern());
         if (conflict != null) {

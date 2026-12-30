@@ -12,7 +12,7 @@ public interface FormFacts {
 
     boolean supports(String typeCode);
 
-    List<Fact> facts();
+    List<Fact> facts(String typeCode);
 
     boolean test(long formId, String key);
 

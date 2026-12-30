@@ -17,5 +17,10 @@ public interface FormActionHandler {
 
     String label();
 
+    /** 是否可用於這種單據。 */
+    default boolean supports(String typeCode) {
+        return true;
+    }
+
     void run(FormContext context);
 }

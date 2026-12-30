@@ -30,8 +30,8 @@ export const REFERENCES: Partial<Record<FormFieldType, { search: (keyword: strin
   FORM: { search: searchForms, path: '/forms' },
 }
 
-/** 可以在表單直接填寫的屬性；附件於詳細頁上傳，內建欄位由專屬畫面處理。 */
-export const inputFields = (fields: FormField[]) => fields.filter((f) => !f.locked && f.dataType !== 'ATTACHMENT')
+/** 可以在表單直接填寫的屬性；附件於詳細頁上傳，受影響項目等核心資料由專屬畫面處理。 */
+export const inputFields = (fields: FormField[]) => fields.filter((f) => f.dataType !== 'CORE' && f.dataType !== 'ATTACHMENT')
 
 export const attachmentFields = (fields: FormField[]) => fields.filter((f) => f.dataType === 'ATTACHMENT')
 

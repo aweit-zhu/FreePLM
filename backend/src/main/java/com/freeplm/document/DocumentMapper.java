@@ -35,11 +35,12 @@ interface DocumentMapper {
     record DocumentFilter(String keyword, DocumentType type, String state, Boolean checkedOut, Long partId, Long productId) {
     }
 
-    record DocumentInfo(long id, String documentNumber, DocumentType type, LocalDate obsoleteFrom, boolean obsolete) {
+    record DocumentInfo(long id, String documentNumber, DocumentType type, LocalDate obsoleteFrom, boolean obsolete,
+            Long obsoleteFormId, String obsoleteFormNumber) {
     }
 
     record RevisionRow(long id, String rev, int iterationNo, String name, DocumentState state, LocalDate effectiveFrom,
-            String changeNote, Instant updatedAt, String updatedByName) {
+            String changeNote, Instant updatedAt, String updatedByName, Long releasedFormId, String releasedFormNumber) {
     }
 
     record ContentRow(DocumentType type, String name, JsonNode attributes) {
@@ -104,17 +105,18 @@ interface DocumentMapper {
             @Param("offset") int offset);
 
     @Select("""
-            SELECT id, document_number, type, obsolete_from, COALESCE(#{today} >= obsolete_from, false) AS obsolete
-            FROM document WHERE id = #{id}
+            SELECT d.id, d.document_number, d.type, d.obsolete_from, COALESCE(#{today} >= d.obsolete_from, false) AS obsolete,
+                   d.obsolete_form_id, f.form_number AS obsolete_form_number
+            FROM document d LEFT JOIN form f ON f.id = d.obsolete_form_id WHERE d.id = #{id}
             """)
     DocumentInfo findDocument(@Param("id") long id, @Param("today") LocalDate today);
 
     @Select("""
             SELECT r.id, r.rev, r.iteration_no, r.name, r.effective_from, r.change_note, r.updated_at,
-                   u.display_name AS updated_by_name,
+                   u.display_name AS updated_by_name, r.released_form_id, f.form_number AS released_form_number,
             """ + STATE + """
              AS state
-            FROM document_revision r LEFT JOIN app_user u ON u.id = r.updated_by
+            FROM document_revision r LEFT JOIN app_user u ON u.id = r.updated_by LEFT JOIN form f ON f.id = r.released_form_id
             WHERE r.document_id = #{documentId} ORDER BY r.rev_seq DESC
             """)
     List<RevisionRow> findRevisions(@Param("documentId") long documentId, @Param("today") LocalDate today);
@@ -188,6 +190,15 @@ interface DocumentMapper {
             VALUES (#{documentId}, 'A', 1, #{name}, #{actorId}, #{actorId}) RETURNING id
             """)
     long insertFirstRevision(@Param("documentId") long documentId, @Param("name") String name, @Param("actorId") long actorId);
+
+    /** 複製版次的內容，建立草稿；檔案另外新增。 */
+    @Select(affectData = true, value = """
+            INSERT INTO document_revision (document_id, rev, rev_seq, name, attributes, created_by, updated_by)
+            SELECT document_id, #{rev}, #{seq}, name, attributes, #{actorId}, #{actorId}
+            FROM document_revision WHERE id = #{from} RETURNING id
+            """)
+    long insertNextRevision(@Param("from") long fromRevisionId, @Param("rev") String rev, @Param("seq") int seq,
+            @Param("actorId") long actorId);
 
     @Update("UPDATE document SET type = #{type} WHERE id = #{id}")
     void updateType(@Param("id") long id, @Param("type") DocumentType type);

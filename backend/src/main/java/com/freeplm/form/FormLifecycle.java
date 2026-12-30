@@ -33,14 +33,16 @@ public class FormLifecycle {
     private final FormMapper mapper;
     private final FormTypeService types;
     private final FormAttributes attributes;
+    private final FormContents contents;
     private final FormActions actions;
     private final AuditService audit;
 
-    FormLifecycle(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormActions actions,
-            AuditService audit) {
+    FormLifecycle(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormContents contents,
+            FormActions actions, AuditService audit) {
         this.mapper = mapper;
         this.types = types;
         this.attributes = attributes;
+        this.contents = contents;
         this.actions = actions;
         this.audit = audit;
     }
@@ -65,6 +67,7 @@ public class FormLifecycle {
         if (event == FormEvent.SUBMIT) {
             requireComplete(form, config);
         }
+        contents.extension(form.typeCode()).ifPresent(e -> e.onTransition(formId, event, actorId));
         State target = config.state(transition.to());
         actionsOf(event, target).forEach(e -> {
             for (Action a : config.actions()) {
@@ -96,10 +99,12 @@ public class FormLifecycle {
     }
 
     private void requireComplete(FormRow form, FormConfig config) {
-        List<FieldError> missing = attributes.missingAtSubmit(config, form.attributes(), mapper.findAttachments(form.id())
-                .stream().map(AttachmentRow::fieldKey).filter(Objects::nonNull).collect(Collectors.toSet()));
-        if (!missing.isEmpty()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "incomplete", "還有送簽前必填的內容尚未填寫", missing);
+        List<FieldError> problems = new ArrayList<>(attributes.missingAtSubmit(config, contents.read(form),
+                mapper.findAttachments(form.id()).stream().map(AttachmentRow::fieldKey).filter(Objects::nonNull)
+                        .collect(Collectors.toSet())));
+        contents.extension(form.typeCode()).ifPresent(e -> problems.addAll(e.findSubmitProblems(form.id())));
+        if (!problems.isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "incomplete", "還有內容尚未填寫或不符合送簽條件", problems);
         }
     }
 

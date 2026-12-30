@@ -186,7 +186,7 @@ final class FormConfigRules {
         for (int i = 0; i < actions.size(); i++) {
             Action a = actions.get(i);
             if (!a.locked() && !handlerExists.test(a.handler())) {
-                add("actions[" + i + "].handler", "handler_not_found", "沒有內建動作 " + a.handler());
+                add("actions[" + i + "].handler", "handler_not_found", "沒有內建動作 " + a.handler() + "，或不適用於這種單據");
             }
         }
     }

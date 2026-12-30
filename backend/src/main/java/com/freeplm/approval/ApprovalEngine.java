@@ -26,13 +26,13 @@ import com.freeplm.approval.FormFacts.Fact;
 import com.freeplm.audit.AuditAction;
 import com.freeplm.audit.AuditService;
 import com.freeplm.audit.AuditSubject;
-import com.freeplm.common.ApiException;
 import com.freeplm.common.ApiException.FieldError;
+import com.freeplm.common.ApiException;
 import com.freeplm.common.Texts;
 import com.freeplm.form.FormEvent;
 import com.freeplm.form.FormLifecycle;
-import com.freeplm.form.FormReader;
 import com.freeplm.form.FormReader.FormInfo;
+import com.freeplm.form.FormReader;
 import com.freeplm.form.StateCategory;
 import com.freeplm.integration.ProgramOutput;
 import com.freeplm.integration.ProgramResult;
@@ -49,6 +49,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -58,7 +59,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 最後一關通過時，單據的核准動作與簽核結果在同一交易，任一失敗則全部回復。
  */
 @Service
-class ApprovalEngine {
+class ApprovalEngine implements ApprovalProgress {
 
     enum Decision {
         APPROVE(TaskStatus.APPROVED), RETURN(TaskStatus.RETURNED), REJECT(TaskStatus.REJECTED);
@@ -83,13 +84,14 @@ class ApprovalEngine {
     private final FormLifecycle lifecycle;
     private final TeamService teams;
     private final PermissionHolders holders;
+    private final List<FinalConfirmation> confirmations;
     private final NotificationService notifications;
     private final AuditService audit;
     private final JsonMapper json;
 
     ApprovalEngine(ApprovalMapper mapper, FlowMapper flowMapper, FlowService flows, FlowOptions options,
             DelegationService delegations, FormReader forms, FormLifecycle lifecycle, TeamService teams, PermissionHolders holders,
-            NotificationService notifications, AuditService audit, JsonMapper json) {
+            List<FinalConfirmation> confirmations, NotificationService notifications, AuditService audit, JsonMapper json) {
         this.mapper = mapper;
         this.flowMapper = flowMapper;
         this.flows = flows;
@@ -99,6 +101,7 @@ class ApprovalEngine {
         this.lifecycle = lifecycle;
         this.teams = teams;
         this.holders = holders;
+        this.confirmations = confirmations;
         this.notifications = notifications;
         this.audit = audit;
         this.json = json;
@@ -170,7 +173,7 @@ class ApprovalEngine {
         if (round == null) {
             throw ApiException.conflict("not_in_review", "這張單據不在簽核中");
         }
-        close(round.id(), RoundStatus.WITHDRAWN);
+        close(formId, round.id(), RoundStatus.WITHDRAWN);
         lifecycle.fire(formId, FormEvent.WITHDRAW, null, me.id(), null);
     }
 
@@ -274,13 +277,18 @@ class ApprovalEngine {
         return Accepted.APPLIED;
     }
 
-    /** 重試後仍失敗，或採用結果時發生錯誤：停在這一關並通知管理員，不視為通過。 */
+    /** 重試後仍失敗，或採用結果時發生錯誤：停在這一關並通知管理員，不視為通過。單據本身需要修正時也通知申請人。 */
     @Transactional
-    public void fail(long callId, String error) {
+    public void fail(long callId, String error, boolean notifyApplicant) {
         CallRow call = lockCall(callId);
         if (call.status().open()) {
             mapper.failCall(callId, error);
-            markError(forms.get(mapper.findCallOwner(callId).formId()), mapper.findStep(call.stepId()), error);
+            FormInfo form = forms.get(mapper.findCallOwner(callId).formId());
+            StepRow step = mapper.findStep(call.stepId());
+            markError(form, step, error);
+            if (notifyApplicant) {
+                notifications.send(List.of(form.ownerId()), NotificationType.PROGRAM_FAILED, "FORM", form.id(), errorMessage(form, step, error));
+            }
         }
     }
 
@@ -374,7 +382,11 @@ class ApprovalEngine {
     private void markError(FormInfo form, StepRow step, String error) {
         mapper.updateStep(step.id(), StepStatus.ERROR, error);
         notifications.send(holders.find(Permission.SETTING_WORKFLOW), NotificationType.PROGRAM_FAILED, "FORM", form.id(),
-                form.formNumber() + " 的「" + step.name() + "」發生異常：" + error);
+                errorMessage(form, step, error));
+    }
+
+    private static String errorMessage(FormInfo form, StepRow step, String error) {
+        return form.formNumber() + " 的「" + step.name() + "」發生異常：" + error;
     }
 
     // ---- 推進 ----
@@ -405,10 +417,43 @@ class ApprovalEngine {
             }
             return;
         }
-        mapper.finishRound(instanceId, RoundStatus.APPROVED);
+        finish(form, mapper.findOpenRound(form.id()), actorId);
+    }
+
+    /** 還有固定步驟尚未確認時維持簽核中，否則核准單據。 */
+    private void finish(FormInfo form, Round round, Long actorId) {
+        FinalConfirmation confirmation = confirmation(form.typeCode());
+        if (confirmation != null && confirmation.prepare(form, round.roundNo())) {
+            return;
+        }
+        mapper.finishRound(round.id(), RoundStatus.APPROVED);
         lifecycle.fire(form.id(), FormEvent.APPROVE, null, actorId, null);
         notifications.send(List.of(form.ownerId()), NotificationType.FORM_APPROVED, "FORM", form.id(),
-                form.formNumber() + " " + form.title() + " 已核准");
+                form.formNumber() + " " + form.title() + "：" + forms.get(form.id()).stateLabel());
+    }
+
+    private FinalConfirmation confirmation(String typeCode) {
+        return confirmations.stream().filter(c -> c.supports(typeCode)).findFirst().orElse(null);
+    }
+
+    // ---- 固定步驟 ----
+
+    @Override
+    public Integer openRound(long formId) {
+        Round round = mapper.findOpenRound(formId);
+        return round == null ? null : round.roundNo();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmed(long formId, long actorId) {
+        finish(forms.get(formId), mapper.findOpenRound(formId), actorId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void returnToApplicant(long formId, long actorId, String reason) {
+        stop(forms.get(formId), mapper.findOpenRound(formId).id(), true, actorId, reason);
     }
 
     private Conditions.Context context(FormInfo form, List<StepRow> steps) {
@@ -429,13 +474,14 @@ class ApprovalEngine {
 
     /** 退回到草稿，或否決。 */
     private void stop(FormInfo form, long instanceId, boolean returned, Long actorId, String reason) {
-        close(instanceId, returned ? RoundStatus.RETURNED : RoundStatus.REJECTED);
+        close(form.id(), instanceId, returned ? RoundStatus.RETURNED : RoundStatus.REJECTED);
         lifecycle.fire(form.id(), returned ? FormEvent.RETURN : FormEvent.REJECT, null, actorId, reason);
         notifications.send(List.of(form.ownerId()), returned ? NotificationType.FORM_RETURNED : NotificationType.FORM_REJECTED, "FORM",
                 form.id(), form.formNumber() + " " + form.title() + (returned ? " 已退回：" : " 已否決：") + reason);
     }
 
-    private void close(long instanceId, RoundStatus status) {
+    private void close(long formId, long instanceId, RoundStatus status) {
+        confirmations.forEach(c -> c.cancel(formId));
         mapper.stopSteps(instanceId);
         mapper.cancelTasks(instanceId);
         mapper.expireCalls(instanceId);
@@ -454,7 +500,8 @@ class ApprovalEngine {
     // ---- 檢查 ----
 
     /** 目前的申請人，以及移交前實際送簽的人。 */
-    private boolean isApplicant(FormInfo form, long userId) {
+    @Override
+    public boolean isApplicant(FormInfo form, long userId) {
         Round round = mapper.findOpenRound(form.id());
         return form.ownerId() == userId || round != null && round.applicantId() == userId;
     }

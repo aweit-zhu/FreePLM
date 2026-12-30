@@ -89,7 +89,7 @@ class FlowRules {
     List<FieldError> checkConditions(List<Step> steps, String typeCode, FormConfig form) {
         List<FieldError> errors = new ArrayList<>();
         Map<String, Field> fields = new HashMap<>();
-        form.fields().stream().filter(Field::stored).forEach(f -> fields.put(f.key(), f));
+        form.fields().stream().filter(Field::input).forEach(f -> fields.put(f.key(), f));
         Set<String> facts = new HashSet<>();
         options.facts(typeCode).forEach(f -> facts.add(f.key()));
         Map<String, Step> before = new HashMap<>();

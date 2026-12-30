@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.freeplm.ApiClient;
 import com.freeplm.common.ApiException.FieldError;
+import com.freeplm.version.VersionKind;
+import com.freeplm.version.VersionService;
 import com.freeplm.common.BusinessDate;
 import java.util.Map;
 import java.util.Set;
@@ -17,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 class DuplicateTest extends PartFixture {
 
     @Autowired
-    PartService service;
+    VersionService versions;
 
     private Map<String, Object> body(String name, String specification) {
         Map<String, Object> body = partBody(name);
@@ -99,8 +101,8 @@ class DuplicateTest extends PartFixture {
         String key = name();
         long first = createPart("電源模組" + key);
         long second = createPart("電源模組二代" + key);
-        assertThat(service.findSubmitProblems(second)).extracting(FieldError::code).containsExactly("similar_reason_required");
-        assertThat(service.findSubmitProblems(second).get(0).message()).contains(number(first));
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(second), true)).extracting(FieldError::code).containsExactly("similar_reason_required");
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(second), true).get(0).message()).contains(number(first));
 
         String uri = "/api/parts/" + second + "/duplicates/reason";
         assertThat(engineer.put(uri, Map.of("partIds", Set.of(first), "reason", " ")).status()).isEqualTo(400);
@@ -108,8 +110,8 @@ class DuplicateTest extends PartFixture {
         assertThat(lead.put(uri, Map.of("partIds", Set.of(first), "reason", "x")).status()).isEqualTo(403);
         JsonNode view = engineer.put(uri, Map.of("partIds", Set.of(first), "reason", "輸出電流不同")).body();
         assertThat(view.path("matches").get(0).path("waivers").get(0).path("reason").asString()).isEqualTo("輸出電流不同");
-        assertThat(service.findSubmitProblems(second)).isEmpty();
-        assertThat(service.findSubmitProblems(first)).as("同一組零件填寫一次即可").isEmpty();
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(second), true)).isEmpty();
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(first), true)).as("同一組零件填寫一次即可").isEmpty();
         assertThat(engineer.put(uri, Map.of("partIds", Set.of(first), "reason", "修正理由")).status()).isEqualTo(200);
     }
 
@@ -127,7 +129,7 @@ class DuplicateTest extends PartFixture {
         JsonNode twin = created(colleague.post("/api/parts", partBody(name))).path("part");
         assertThat(colleague.post("/api/parts", partBody(name)).code()).as("只能使用一次").isEqualTo("duplicate_part");
         long twinId = twin.path("id").asLong();
-        assertThat(service.findSubmitProblems(twinId)).isEmpty();
+        assertThat(versions.findSubmitProblems(VersionKind.PART, revisionId(twinId), true)).isEmpty();
         assertThat(update(colleague, twinId, partBody(name)).status()).as("之後儲存不需再放行").isEqualTo(200);
 
         JsonNode waiver = admin.get("/api/parts/" + twinId + "/duplicates").body().path("matches").get(0).path("waivers").get(0);

@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ApiError, api } from '@/api/client'
-import type { DocumentDetail, StoredFile } from '@/api/types'
 import AttributeValues from '@/components/AttributeValues.vue'
 import AuditHistory from '@/components/AuditHistory.vue'
 import CheckoutBar from '@/components/CheckoutBar.vue'
@@ -11,36 +9,16 @@ import PageHeader from '@/components/PageHeader.vue'
 import MessagePage from '@/pages/MessagePage.vue'
 import StateBadge from '@/pages/parts/StateBadge.vue'
 import { STATES, isReleased, revisionLabel } from '@/pages/parts/parts'
-import { useAutosave } from '@/utils/autosave'
 import { notifyError } from '@/utils/notify'
 import DocumentEditor from './DocumentEditor.vue'
 import DocumentPartsPanel from './DocumentPartsPanel.vue'
 import { DOCUMENT_TYPES } from './documents'
+import { useDocument } from './work'
 
 /** openRevision 為開啟時顯示的版次，省略時為最新版次。 */
 const props = defineProps<{ id: number; openRevision?: number }>()
-const detail = ref<DocumentDetail | null>(null)
-const missing = ref(false)
+const { detail, missing, uploading, loaded, autosave, load, settle, upload, remove } = useDocument(() => props.id)
 const tab = ref('info')
-const uploading = ref(false)
-let version = 0
-/** 每次載入後重建編輯畫面與歷程，避免沿用舊內容。 */
-const loaded = ref(0)
-
-/** 自動儲存與檔案異動共用同一個版本，因此依序送出。 */
-let queue: Promise<unknown> = Promise.resolve()
-function inOrder<T>(action: () => Promise<T>): Promise<T> {
-  const result = queue.then(action)
-  queue = result.catch(() => undefined)
-  return result
-}
-
-const autosave = useAutosave<Record<string, unknown>>((body) =>
-  inOrder(async () => {
-    const saved = await api.put<{ version: number }>(`/documents/${props.id}/working-copy`, { ...body, version })
-    version = saved.version
-  }),
-)
 const { errors, label: saveLabel } = autosave
 
 const revision = computed(() => detail.value?.revisions.find((r) => r.id === detail.value?.revisionId))
@@ -55,55 +33,11 @@ const versionNote = computed(() => {
   return `${revisionLabel(r)} 版（${state}）${r.state === 'CURRENT' && !detail.value!.document.obsolete ? '' : '，不是現行版次'}`
 })
 
-async function load(revisionId?: number) {
-  try {
-    const found = await api.get<DocumentDetail>(`/documents/${props.id}`, { revisionId })
-    autosave.reset()
-    version = found.checkout.version ?? 0
-    detail.value = found
-    loaded.value++
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) missing.value = true
-    else notifyError(e)
-  }
-}
-
-/** 等待上傳與儲存完成，回傳是否已沒有未儲存的內容。 */
-async function settle(): Promise<boolean> {
-  await queue
-  return autosave.flush()
-}
-
 /** 先儲存修改再重新載入，用於切換版次與變更關聯。 */
 async function reload(revisionId: number) {
   if (await settle()) await load(revisionId)
   else notifyError(new Error('還有內容未儲存，請先修正畫面上標示的欄位'))
 }
-
-type SavedFiles = { version: number; files: StoredFile[] }
-async function changeFiles(action: () => Promise<SavedFiles>) {
-  try {
-    const saved = await inOrder(async () => {
-      const result = await action()
-      version = result.version
-      return result
-    })
-    detail.value!.files = saved.files
-  } catch (e) {
-    notifyError(e)
-  }
-}
-
-async function upload(files: File[]) {
-  uploading.value = true
-  for (const file of files) {
-    await changeFiles(() => api.upload<SavedFiles>(`/documents/${props.id}/files`, file, { version }))
-  }
-  uploading.value = false
-}
-
-const remove = (file: StoredFile) =>
-  changeFiles(() => api.delete<SavedFiles>(`/documents/${props.id}/files/${file.id}`, { version }))
 
 function restored() {
   tab.value = 'info'
@@ -120,6 +54,8 @@ onMounted(() => load(props.openRevision))
     <page-header class="q-mt-xs" :title="`${detail.document.documentNumber} ${revision.name}`" />
     <checkout-bar
       kind="DOCUMENT"
+      :subject-id="id"
+      :label="detail.document.documentNumber"
       :revision-id="detail.revisions[0]!.id"
       :checkout="detail.checkout"
       :save-label="uploading ? '檔案上傳中…' : saveLabel"
@@ -150,6 +86,7 @@ onMounted(() => load(props.openRevision))
             />
             <state-badge :state="detail.document.obsolete ? 'OBSOLETE' : revision.state" />
             <span v-if="revision.effectiveFrom">{{ revision.effectiveFrom }} 生效</span>
+            <router-link v-if="revision.releasedFormId" :to="`/forms/${revision.releasedFormId}`">{{ revision.releasedFormNumber }}</router-link>
           </div>
           <document-editor v-if="editing" :key="loaded" :detail="detail" :errors="errors" @change="autosave.change" />
           <dl v-else class="fields">
@@ -159,7 +96,10 @@ onMounted(() => load(props.openRevision))
             <dd>{{ DOCUMENT_TYPES[detail.content.type] }}</dd>
             <template v-if="detail.document.obsoleteFrom">
               <dt>停用日</dt>
-              <dd>{{ detail.document.obsoleteFrom }}</dd>
+              <dd>
+                {{ detail.document.obsoleteFrom }}
+                <router-link v-if="detail.document.obsoleteFormId" class="q-ml-sm" :to="`/forms/${detail.document.obsoleteFormId}`">{{ detail.document.obsoleteFormNumber }}</router-link>
+              </dd>
             </template>
             <attribute-values :fields="detail.attributes" :values="detail.content.attributes" :editing="!isReleased(revision)" />
           </dl>

@@ -5,8 +5,8 @@ import com.freeplm.approval.ApprovalMapper.CallRow;
 import com.freeplm.approval.ApprovalMapper.StepRow;
 import com.freeplm.approval.Flow.WaitMode;
 import com.freeplm.common.ApiException;
-import com.freeplm.integration.ProgramClient;
 import com.freeplm.integration.ProgramClient.ProgramException;
+import com.freeplm.integration.ProgramClient;
 import com.freeplm.integration.ProgramProperties;
 import com.freeplm.integration.ProgramService;
 import com.freeplm.integration.WorkflowProgram.ProgramRequest;
@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -60,7 +61,7 @@ class ProgramCalls {
     @Scheduled(fixedDelayString = "${freeplm.program.poll-interval}")
     void poll() {
         for (long id : mapper.findOverdueCalls()) {
-            guarded(id, () -> engine.fail(id, "超過等待上限仍沒有收到回呼"));
+            guarded(id, () -> engine.fail(id, "超過等待上限仍沒有收到回呼", false));
         }
         while (idle.tryAcquire()) {
             Long id = null;
@@ -123,7 +124,7 @@ class ProgramCalls {
             }
             String error = e instanceof ProgramException || e instanceof ApiException ? e.getMessage() : "程式執行時發生錯誤";
             if (call.attempts() >= maxAttempts) {
-                engine.fail(callId, error + "（已嘗試 " + call.attempts() + " 次）");
+                engine.fail(callId, error + "（已嘗試 " + call.attempts() + " 次）", false);
             } else {
                 engine.scheduleRetry(callId, error, properties.retryDelay().toMillis() << (call.attempts() - 1));
             }
@@ -139,9 +140,15 @@ class ProgramCalls {
         } catch (RuntimeException e) {
             log.warn("程式呼叫 {} 的結果無法套用", callId, e);
             engine.fail(callId, "程式回傳「" + response.result().label() + "」，但後續處理失敗："
-                    + (e instanceof ApiException ? e.getMessage() : "系統發生錯誤"));
+                    + (e instanceof ApiException a ? describe(a) : "系統發生錯誤"), e instanceof ApiException);
             return Accepted.APPLIED;
         }
+    }
+
+    /** 有多項原因時全部列出。 */
+    private static String describe(ApiException e) {
+        return e.errors().isEmpty() ? e.getMessage()
+                : e.errors().stream().map(ApiException.FieldError::message).collect(Collectors.joining("；"));
     }
 
     /** 驗證簽章與識別碼後採用回呼的結果。重複的回呼視為成功，但只處理一次。 */

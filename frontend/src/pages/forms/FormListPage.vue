@@ -85,6 +85,8 @@ watch(typeId, () => {
 onMounted(async () => {
   try {
     types.value = await api.get<FormType[]>('/form-types')
+    // 其他頁面可以直接開啟指定類型的新增畫面
+    creating.value = !!route.query.create && !!type.value?.canCreate
   } catch (e) {
     notifyError(e)
   }

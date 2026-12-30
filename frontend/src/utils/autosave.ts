@@ -81,7 +81,10 @@ export function useAutosave<T>(save: (content: T) => Promise<void>) {
     if (autosave.state.value !== 'SAVED') e.preventDefault()
   }
   onMounted(() => window.addEventListener('beforeunload', warn))
-  onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
+  onBeforeUnmount(() => {
+    window.removeEventListener('beforeunload', warn)
+    autosave.reset()
+  })
   onBeforeRouteLeave(async () => {
     if (await autosave.flush()) return true
     return new Promise<boolean>((resolve) => {

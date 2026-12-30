@@ -4,11 +4,12 @@ import com.freeplm.approval.Flow.Condition;
 import com.freeplm.approval.Flow.Step;
 import com.freeplm.approval.FlowMapper.FlowRow;
 import com.freeplm.approval.FlowMapper.FlowStatus;
-import com.freeplm.common.ApiException;
 import com.freeplm.common.ApiException.FieldError;
+import com.freeplm.common.ApiException;
 import com.freeplm.form.FormApprovals;
 import com.freeplm.form.FormConfig;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,12 +20,15 @@ class ApprovalGuard implements FormApprovals {
     private final FlowMapper flows;
     private final FlowRules rules;
     private final ApprovalMapper approvals;
+    private final ObjectProvider<FinalConfirmation> confirmations;
     private final JsonMapper json;
 
-    ApprovalGuard(FlowMapper flows, FlowRules rules, ApprovalMapper approvals, JsonMapper json) {
+    ApprovalGuard(FlowMapper flows, FlowRules rules, ApprovalMapper approvals, ObjectProvider<FinalConfirmation> confirmations,
+            JsonMapper json) {
         this.flows = flows;
         this.rules = rules;
         this.approvals = approvals;
+        this.confirmations = confirmations;
         this.json = json;
     }
 
@@ -46,6 +50,9 @@ class ApprovalGuard implements FormApprovals {
     public void checkTransfer(long formId, long newOwnerId) {
         if (approvals.hasOpenTask(formId, newOwnerId)) {
             throw ApiException.conflict("has_approval_task", "這位人員在這張單據還有待簽任務，請先改派該任務");
+        }
+        if (confirmations.stream().anyMatch(c -> c.hasPending(formId, newOwnerId))) {
+            throw ApiException.conflict("has_confirmation", "這位人員在這張單據還有待確認的 BOM，請先改派");
         }
     }
 }

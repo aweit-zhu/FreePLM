@@ -106,15 +106,47 @@ class BomVersionData implements VersionedData {
         requireValid(findProblems(head.revisionId(), data));
         OptimisticLock.check(mapper.updateRevision(head.revisionId(), data, me.id()));
         mapper.deleteLines(head.revisionId());
+        insertLines(head.revisionId(), data);
+    }
+
+    private void insertLines(long revisionId, BomData data) {
         for (Line line : data.lines()) {
-            long lineId = mapper.insertLine(head.revisionId(), line);
+            long lineId = mapper.insertLine(revisionId, line);
             for (int i = 0; i < line.substitutes().size(); i++) {
                 mapper.insertSubstitute(lineId, i + 1, line.substitutes().get(i));
             }
         }
     }
 
+    @Override
+    public long insertNext(long fromRevisionId, String rev, int revSeq, long actorId) {
+        long id = mapper.insertNextRevision(fromRevisionId, rev, revSeq, actorId);
+        insertLines(id, load(fromRevisionId));
+        return id;
+    }
+
     // ---- 檢查 ----
+
+    /** 入庫後子零件的歸屬或結構可能已經改變，因此重新檢查明細。子零件是否已發行或停用由變更單據檢查。 */
+    @Override
+    public List<FieldError> findSubmitProblems(long revisionId, boolean checkRequired) {
+        String prefix = mapper.findHead(revisionId).partNumber() + " 的 BOM";
+        BomData data = load(revisionId);
+        if (data.lines().isEmpty()) {
+            return List.of(new FieldError(null, "bom_empty", prefix + " 至少需要一個子零件"));
+        }
+        List<FieldError> problems = new ArrayList<>();
+        findProblems(revisionId, data).forEach(p -> problems.add(new FieldError(null, p.code(), prefix + "：" + p.message())));
+        if (checkRequired) {
+            attributes.missingRequired(AttributeTarget.BOM, null, data.attributes()).forEach(label -> problems.add(
+                    new FieldError(null, "attribute_required", prefix + " 未填寫「" + label + "」")));
+            Map<Long, Component> components = components(data.componentIds());
+            data.lines().forEach(l -> attributes.missingRequired(AttributeTarget.BOM_LINE, null, l.attributes())
+                    .forEach(label -> problems.add(new FieldError(null, "attribute_required", prefix + " 的子零件 "
+                            + components.get(l.partId()).partNumber() + " 未填寫「" + label + "」"))));
+        }
+        return problems;
+    }
 
     static void requireValid(List<FieldError> errors) {
         if (!errors.isEmpty()) {

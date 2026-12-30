@@ -4,6 +4,7 @@ import com.freeplm.access.CurrentUser;
 import com.freeplm.access.Permission;
 import com.freeplm.audit.AuditAction;
 import com.freeplm.audit.AuditService;
+import com.freeplm.common.ApiException.FieldError;
 import com.freeplm.common.ApiException;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.common.Texts;
@@ -13,9 +14,11 @@ import com.freeplm.search.SearchKind;
 import com.freeplm.version.VersionMapper.Checkout;
 import com.freeplm.version.VersionMapper.Iteration;
 import com.freeplm.version.VersionMapper.Snapshot;
+import com.freeplm.version.VersionMapper.SubjectRow;
 import com.freeplm.version.VersionedData.Description;
 import com.freeplm.version.VersionedData.Head;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -42,6 +45,22 @@ public class VersionService {
     }
 
     public record IterationComparison(String left, String right, Comparison comparison) {
+    }
+
+    /**
+     * 一筆資料的最新版次。released 開頭為最新的已發行版次，從未發行時為 null；holderId 與 heldBy 為出庫者與說明，在庫時為 null；
+     * formId 與 formNumber 為占用這筆資料的單據。
+     */
+    public record Subject(VersionKind kind, Head latest, LocalDate obsoleteFrom, Long releasedId, String releasedRev,
+            LocalDate releasedFrom, Long holderId, String heldBy, Long formId, String formNumber) {
+
+        public String number() {
+            return latest.number();
+        }
+
+        public boolean released() {
+            return releasedId != null;
+        }
     }
 
     private final VersionMapper mapper;
@@ -208,6 +227,115 @@ public class VersionService {
         OptimisticLock.check(mapper.saveWorkingCopy(c.id(), data.get(kind).refresh(revisionId, s.content()), c.version()));
     }
 
+    // ---- 改版與發行，由變更單據呼叫 ----
+
+    /** 不存在時回傳 null。 */
+    @Transactional(readOnly = true)
+    public Subject subject(VersionKind kind, long id) {
+        SubjectRow s = mapper.findSubject(kind, id);
+        if (s == null) {
+            return null;
+        }
+        Head latest = require(kind, s.revisionId(), false);
+        Checkout c = mapper.findCheckout(kind, s.revisionId());
+        return new Subject(kind, latest, s.obsoleteFrom(), s.releasedId(), s.releasedRev(), s.releasedFrom(),
+                c == null ? null : c.userId(), c == null ? null : heldBy(latest, c), s.formId(), s.formNumber());
+    }
+
+    /** 鎖定後讀取，同一筆資料的改版、出庫與占用依序執行。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Subject lockSubject(VersionKind kind, long id) {
+        mapper.lockSubject(kind, id);
+        return subject(kind, id);
+    }
+
+    public Permission permission(VersionKind kind) {
+        return data.get(kind).permission();
+    }
+
+    /** 複製最新的已發行版次，建立下一個草稿版次。已有草稿時沿用。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long revise(VersionKind kind, long id, String formNumber, long actorId) {
+        SubjectRow s = mapper.findSubject(kind, id);
+        if (s.revisionId() != s.releasedId()) {
+            return s.revisionId();
+        }
+        long revisionId = data.get(kind).insertNext(s.releasedId(), nextRev(s.releasedRev()), s.releasedSeq() + 1, actorId);
+        recordFirst(kind, revisionId, "由 " + s.releasedRev() + " 版改版", actorId);
+        Head head = require(kind, revisionId, false);
+        record(kind, head, AuditAction.REVISED, null, Map.of("version", head.label()), formNumber, actorId);
+        return revisionId;
+    }
+
+    /** A 至 Z 之後為 AA。 */
+    static String nextRev(String rev) {
+        char last = rev.charAt(rev.length() - 1);
+        String prefix = rev.substring(0, rev.length() - 1);
+        return last != 'Z' ? prefix + (char) (last + 1) : (prefix.isEmpty() ? "A" : nextRev(prefix)) + "A";
+    }
+
+    /** 刪除改版產生的草稿，包含自己未入庫的修改。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteDraft(VersionKind kind, long revisionId, String formNumber, Long actorId) {
+        Head head = require(kind, revisionId, true);
+        OptimisticLock.check(mapper.deleteRevision(kind, revisionId));
+        record(kind, head, AuditAction.REVISION_DELETED, Map.of("version", head.label()), null, formNumber, actorId);
+        search.refresh(SearchKind.valueOf(kind.name()), head.subjectId());
+    }
+
+    /** 送簽後改為審核中，退回後恢復為草稿。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void setInReview(VersionKind kind, long revisionId, boolean inReview) {
+        Head head = require(kind, revisionId, true);
+        OptimisticLock.check(mapper.updateStatus(kind, revisionId, inReview ? "IN_REVIEW" : "DRAFT"));
+        search.refresh(SearchKind.valueOf(kind.name()), head.subjectId());
+    }
+
+    /** 送簽與發行時對內容的檢查，以料號或文件編號說明。 */
+    @Transactional(readOnly = true)
+    public List<FieldError> findSubmitProblems(VersionKind kind, long revisionId, boolean checkRequired) {
+        return data.get(kind).findSubmitProblems(revisionId, checkRequired);
+    }
+
+    /** 與前一個已發行版次比對；沒有前一版時全部為新增。 */
+    @Transactional(readOnly = true)
+    public Comparison compareWithPrevious(VersionKind kind, long revisionId) {
+        Long previous = mapper.findPrevious(kind, revisionId);
+        return Comparison.of(previous == null ? null : describe(kind, previous), describe(kind, revisionId));
+    }
+
+    /** 前一個已發行版次，沒有時為 null。 */
+    @Transactional(readOnly = true)
+    public String previousRev(VersionKind kind, long revisionId) {
+        Long previous = mapper.findPrevious(kind, revisionId);
+        return previous == null ? null : require(kind, previous, false).rev();
+    }
+
+    /** 發行前包含小版本，例如 B.2。 */
+    @Transactional(readOnly = true)
+    public String label(VersionKind kind, long revisionId) {
+        return require(kind, revisionId, false).label();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void release(VersionKind kind, long revisionId, LocalDate date, long formId, String formNumber, String note,
+            Long actorId) {
+        Head head = require(kind, revisionId, true);
+        OptimisticLock.check(mapper.release(kind, revisionId, date, formId, note));
+        mapper.markReleased(kind, revisionId);
+        record(kind, head, AuditAction.RELEASED, null, Map.of("version", head.rev(), "effectiveFrom", date.toString()),
+                formNumber, actorId);
+        search.refresh(SearchKind.valueOf(kind.name()), head.subjectId());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void obsolete(VersionKind kind, long id, LocalDate date, long formId, String formNumber, Long actorId) {
+        Head head = lockSubject(kind, id).latest();
+        OptimisticLock.check(mapper.obsolete(kind, id, date, formId));
+        record(kind, head, AuditAction.OBSOLETED, null, Map.of("obsoleteFrom", date.toString()), formNumber, actorId);
+        search.refresh(SearchKind.valueOf(kind.name()), id);
+    }
+
     // ---- 共用 ----
 
     private Head require(VersionKind kind, long revisionId, boolean lock) {
@@ -264,6 +392,11 @@ public class VersionService {
 
     private void record(VersionKind kind, Head head, AuditAction action, Map<String, ?> before, Map<String, ?> after,
             String reason, CurrentUser me) {
-        audit.record(me.id(), action, data.get(kind).auditTarget(head), before, after, reason);
+        record(kind, head, action, before, after, reason, Long.valueOf(me.id()));
+    }
+
+    private void record(VersionKind kind, Head head, AuditAction action, Map<String, ?> before, Map<String, ?> after,
+            String reason, Long actorId) {
+        audit.record(actorId, action, data.get(kind).auditTarget(head), before, after, reason);
     }
 }

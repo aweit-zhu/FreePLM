@@ -5,8 +5,8 @@ import type { MyTask } from '@/api/types'
 import { fieldErrors } from '@/utils/form'
 import { notifySuccess } from '@/utils/notify'
 
-/** 輪到自己（或由自己代理）的關卡。同時有多個任務時依序處理。 */
-const props = defineProps<{ tasks: MyTask[] }>()
+/** 輪到自己（或由自己代理）的關卡。同時有多個任務時依序處理。notice 為核准前需要知道的事。 */
+const props = defineProps<{ tasks: MyTask[]; notice?: string }>()
 const emit = defineEmits<{ decided: [] }>()
 
 const DECISIONS = {
@@ -48,6 +48,7 @@ async function decide(decision: Decision) {
       <h2 class="text-subtitle1 text-weight-medium q-my-none">
         等待你簽核：{{ task.stepName }}<template v-if="task.delegator">（代 {{ task.delegator }}）</template>
       </h2>
+      <p v-if="notice" class="q-mt-xs q-mb-none">{{ notice }}</p>
     </q-card-section>
     <q-card-section class="q-pt-none">
       <q-input

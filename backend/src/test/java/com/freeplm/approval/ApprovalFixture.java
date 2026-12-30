@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.freeplm.ApiClient;
 import com.freeplm.ApiClient.Response;
 import com.freeplm.form.FormFixture;
+import com.freeplm.integration.ProgramResult;
+import com.freeplm.integration.WorkflowProgram.ProgramResponse;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -16,7 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /** 簽核測試共用的操作。預設產品的團隊有研發主管 rd1、rd2 與品保代表 qa，申請人為 engineer。 */
-abstract class ApprovalFixture extends FormFixture {
+public abstract class ApprovalFixture extends FormFixture {
 
     @Autowired
     protected TestProgram program;
@@ -112,6 +114,11 @@ abstract class ApprovalFixture extends FormFixture {
             Response r = decide(p, task(p, form), "APPROVE", null);
             assertThat(r.status()).as("%s", r.body()).isEqualTo(204);
         });
+    }
+
+    /** 測試程式對這張單據回覆通過。 */
+    protected void programPasses(long form) {
+        program.responses.put(form, new ProgramResponse(ProgramResult.PASS, "", Map.of()));
     }
 
     /** 背景工作完成前重複檢查。 */

@@ -36,13 +36,16 @@ public class FormReader {
     private final FormTypeMapper typeMapper;
     private final FormTypeService types;
     private final FormAttributes attributes;
+    private final FormContents contents;
     private final JsonMapper json;
 
-    FormReader(FormMapper mapper, FormTypeMapper typeMapper, FormTypeService types, FormAttributes attributes, JsonMapper json) {
+    FormReader(FormMapper mapper, FormTypeMapper typeMapper, FormTypeService types, FormAttributes attributes,
+            FormContents contents, JsonMapper json) {
         this.mapper = mapper;
         this.typeMapper = typeMapper;
         this.types = types;
         this.attributes = attributes;
+        this.contents = contents;
         this.json = json;
     }
 
@@ -52,7 +55,7 @@ public class FormReader {
             throw ApiException.notFound("單據");
         }
         return new FormInfo(f.id(), f.formNumber(), f.typeId(), f.typeCode(), f.typeName(), f.title(), f.category(),
-                f.stateLabel(), f.ownerId(), f.ownerName(), f.team(), f.teamCode() + " " + f.teamName(), f.attributes(),
+                f.stateLabel(), f.ownerId(), f.ownerName(), f.team(), f.teamCode() + " " + f.teamName(), contents.read(f),
                 types.config(f.typeVersionId()));
     }
 
@@ -66,7 +69,7 @@ public class FormReader {
     public List<AttributeText> describe(FormInfo form) {
         List<Field> fields = form.config().fields();
         Map<String, FieldValue> values = attributes.describe(fields, List.of(form.attributes())).get(0);
-        return fields.stream().filter(Field::stored).map(f -> {
+        return fields.stream().filter(Field::input).map(f -> {
             FieldValue v = values.get(f.key());
             return new AttributeText(f.key(), f.label(), v == null ? null : v.text());
         }).toList();

@@ -209,6 +209,10 @@ class PartService {
         if (!documents.isEmpty()) {
             throw ApiException.conflict("in_use", "零件仍被使用，不能刪除：文件 " + String.join("、", documents) + " 的關聯零件");
         }
+        List<String> forms = structure.findForms(id);
+        if (!forms.isEmpty()) {
+            throw ApiException.conflict("in_use", "零件或它的 BOM 曾加入單據，不能刪除：" + String.join("、", forms));
+        }
         versions.requireNotHeldByOthers(VersionKind.PART, revisions.get(0).id(), me);
         Map<String, Object> old = data.snapshot(part);
         deleteOwnBom(part, me);
@@ -371,19 +375,6 @@ class PartService {
         audit.record(me.id(), AuditAction.DUPLICATE_WAIVED, target(part), null, Map.of("grantedTo", grantedTo),
                 reason.strip());
         return duplicates(id);
-    }
-
-    /** 送簽時的檢查：一料多號與必填的自訂屬性。 */
-    @Transactional(readOnly = true)
-    public List<FieldError> findSubmitProblems(long id) {
-        Part part = require(id);
-        List<FieldError> problems = new ArrayList<>();
-        duplicates.findProblems(latestContent(part))
-                .forEach(p -> problems.add(new FieldError(null, p.code(), part.partNumber() + " " + p.message())));
-        attributes.missingRequired(AttributeTarget.PART, part.categoryId(), latest(id).attributes())
-                .forEach(label -> problems.add(new FieldError(null, "attribute_required",
-                        part.partNumber() + " 未填寫「" + label + "」")));
-        return problems;
     }
 
     private Content latestContent(Part part) {

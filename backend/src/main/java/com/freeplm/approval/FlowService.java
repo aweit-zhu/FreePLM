@@ -172,7 +172,7 @@ class FlowService {
         return new FlowView(t.id(), t.code(), t.name(), t.active(),
                 active == null ? null : new Published(active.versionNo(), active.publishedAt(), steps(active.id())),
                 draft == null ? null : steps(draft.id()), draft == null ? 0 : draft.version(),
-                t.config().fields().stream().filter(Field::stored).toList(), options.facts(t.code()));
+                t.config().fields().stream().filter(Field::input).toList(), options.facts(t.code()));
     }
 
     /** 以文字表示關卡，供稽核使用。 */

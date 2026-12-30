@@ -1,5 +1,7 @@
 package com.freeplm.version;
 
+import java.util.Locale;
+
 /** 有版次且需要出庫才能編輯的資料。table、subject 與 column 只用於組成 SQL。 */
 public enum VersionKind {
     PART("零件", "part_revision", "part_id", "part_revision_id", "Item Change"),
@@ -25,8 +27,13 @@ public enum VersionKind {
     }
 
     /** 發行與改版使用的單據。 */
-    String changeForm() {
+    public String changeForm() {
         return changeForm;
+    }
+
+    /** 主檔的資料表。 */
+    public String getMaster() {
+        return name().toLowerCase(Locale.ROOT);
     }
 
     public String getTable() {

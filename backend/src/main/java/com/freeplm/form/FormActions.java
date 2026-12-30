@@ -21,8 +21,8 @@ class FormActions {
         this.handlers = handlers.stream().collect(Collectors.toMap(FormActionHandler::code, Function.identity()));
     }
 
-    boolean exists(String code) {
-        return handlers.containsKey(code);
+    boolean available(String code, String typeCode) {
+        return handlers.containsKey(code) && handlers.get(code).supports(typeCode);
     }
 
     List<HandlerInfo> list() {

@@ -33,13 +33,13 @@ interface PartMapper {
     }
 
     record Part(long id, String partNumber, long categoryId, String categoryCode, String categoryName, long uomId,
-            String uomCode, String uomName, PartScope scope, LocalDate obsoleteFrom, boolean obsolete, Long createdBy,
-            int version) {
+            String uomCode, String uomName, PartScope scope, LocalDate obsoleteFrom, boolean obsolete, Long obsoleteFormId,
+            String obsoleteFormNumber, Long createdBy, int version) {
     }
 
     record Revision(long id, long partId, String rev, int iterationNo, String name, String specification,
             PartSource source, JsonNode attributes, RevisionState state, LocalDate effectiveFrom, String changeNote,
-            Instant updatedAt, String updatedByName) {
+            Instant updatedAt, String updatedByName, Long releasedFormId, String releasedFormNumber) {
 
         boolean released() {
             return state != RevisionState.DRAFT && state != RevisionState.IN_REVIEW;
@@ -83,8 +83,10 @@ interface PartMapper {
     String PART = """
             SELECT p.id, p.part_number, p.category_id, c.code AS category_code, c.name AS category_name, p.uom_id,
                    u.code AS uom_code, u.name AS uom_name, p.scope, p.obsolete_from,
-                   COALESCE(#{today} >= p.obsolete_from, false) AS obsolete, p.created_by, p.version
+                   COALESCE(#{today} >= p.obsolete_from, false) AS obsolete, p.obsolete_form_id,
+                   o.form_number AS obsolete_form_number, p.created_by, p.version
             FROM part p JOIN part_category c ON c.id = p.category_id JOIN uom u ON u.id = p.uom_id
+            LEFT JOIN form o ON o.id = p.obsolete_form_id
             """;
     /** 需要別名 r 的版次與參數 today。 */
     String STATE = """
@@ -97,9 +99,10 @@ interface PartMapper {
     String REVISION = """
             SELECT r.id, r.part_id, r.rev, r.iteration_no, r.name, r.specification, r.source, r.attributes,
                    r.effective_from, r.change_note, r.updated_at, u.display_name AS updated_by_name,
+                   r.released_form_id, f.form_number AS released_form_number,
             """ + STATE + """
              AS state
-            FROM part_revision r LEFT JOIN app_user u ON u.id = r.updated_by
+            FROM part_revision r LEFT JOIN app_user u ON u.id = r.updated_by LEFT JOIN form f ON f.id = r.released_form_id
             """;
     String LIST = """
             FROM part p JOIN part_category c ON c.id = p.category_id JOIN uom u ON u.id = p.uom_id
@@ -231,6 +234,15 @@ interface PartMapper {
             """)
     long insertFirstRevision(@Param("partId") long partId, @Param("c") PartContent content,
             @Param("attributes") JsonNode attributes, @Param("actorId") long actorId);
+
+    /** 複製版次的內容，建立草稿。 */
+    @Select(affectData = true, value = """
+            INSERT INTO part_revision (part_id, rev, rev_seq, name, specification, source, attributes, created_by, updated_by)
+            SELECT part_id, #{rev}, #{seq}, name, specification, source, attributes, #{actorId}, #{actorId}
+            FROM part_revision WHERE id = #{from} RETURNING id
+            """)
+    long insertNextRevision(@Param("from") long fromRevisionId, @Param("rev") String rev, @Param("seq") int seq,
+            @Param("actorId") long actorId);
 
     @Update("""
             UPDATE part SET category_id = #{c.categoryId}, uom_id = #{c.uomId}, scope = #{c.scope}, updated_at = now(),

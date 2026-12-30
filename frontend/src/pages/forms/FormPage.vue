@@ -2,12 +2,16 @@
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
 import { ApiError, api } from '@/api/client'
-import type { FormApproval, FormAttachment, FormDetail, FormState, StoredFile } from '@/api/types'
+import type { Adoption, ChangeView, FormApproval, FormAttachment, FormDetail, FormState, StoredFile } from '@/api/types'
 import AuditHistory from '@/components/AuditHistory.vue'
 import FileTable from '@/components/FileTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ApprovalTimeline from '@/pages/approvals/ApprovalTimeline.vue'
 import DecisionPanel from '@/pages/approvals/DecisionPanel.vue'
+import AdoptionHistory from '@/pages/changes/AdoptionHistory.vue'
+import AdoptionPanel from '@/pages/changes/AdoptionPanel.vue'
+import ChangePanel from '@/pages/changes/ChangePanel.vue'
+import { CHANGE_KINDS } from '@/pages/changes/changes'
 import MessagePage from '@/pages/MessagePage.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatTime } from '@/utils/audit'
@@ -23,6 +27,9 @@ const $q = useQuasar()
 const auth = useAuthStore()
 const detail = ref<FormDetail | null>(null)
 const approval = ref<FormApproval | null>(null)
+/** 發行類單據的受影響項目與 BOM 採用確認。 */
+const change = ref<ChangeView | null>(null)
+const adoption = ref<Adoption | null>(null)
 const missing = ref(false)
 const tab = ref(props.openTab ?? 'info')
 const editing = ref(false)
@@ -48,12 +55,28 @@ const attachmentGroups = computed(() => [
 ])
 const filesOf = (key: string) => detail.value!.attachments.filter((a) => (a.fieldKey ?? '') === key).map((a) => a.file)
 
+/** 最後一關的簽核人核准前，提醒生效日與發行後不能撤回。 */
+const notice = computed(() => {
+  const round = approval.value?.rounds[0]
+  if (!change.value?.effectiveDate || !round || round.steps.some((s) => s.status === 'WAITING')) return undefined
+  const adopting = change.value.items.some((i) => i.kind === 'PART' && i.action === 'REVISE') ? '與 BOM 採用確認' : ''
+  return `這是最後一關。完成簽核${adopting}後會發行，將於 ${change.value.effectiveDate} 生效，發行後不能撤回。`
+})
+
 async function load() {
   try {
     const [found, progress] = await Promise.all([
       api.get<FormDetail>(`/forms/${props.id}`),
       api.get<FormApproval>(`/forms/${props.id}/approval`),
     ])
+    if (CHANGE_KINDS[found.form.typeCode]) {
+      const [items, confirms] = await Promise.all([
+        api.get<ChangeView>(`/changes/${props.id}`),
+        api.get<Adoption>(`/forms/${props.id}/adoption`),
+      ])
+      change.value = items
+      adoption.value = confirms
+    }
     approval.value = progress
     show(found)
   } catch (e) {
@@ -65,6 +88,16 @@ async function load() {
 function show(found: FormDetail) {
   detail.value = found
   loaded.value++
+}
+
+/** 項目異動後更新；出庫狀態改變時重新查詢項目即可，避免重建編輯中的畫面。 */
+async function changeItems(view?: ChangeView) {
+  try {
+    change.value = view ?? (await api.get<ChangeView>(`/changes/${props.id}`))
+    loaded.value++
+  } catch (e) {
+    notifyError(e)
+  }
 }
 
 /** 送簽與撤回。缺少多項內容時一次列出。 */
@@ -172,10 +205,12 @@ onMounted(load)
         <li v-for="p in problems" :key="p">{{ p }}</li>
       </ul>
     </q-banner>
-    <decision-panel v-if="approval?.tasks.length" :tasks="approval.tasks" @decided="load" />
+    <decision-panel v-if="approval?.tasks.length" :tasks="approval.tasks" :notice="notice" @decided="load" />
+    <adoption-panel v-if="adoption?.tasks.length && change" :form-id="id" :adoption="adoption" :change="change" @decided="load" />
     <q-card flat bordered>
       <q-tabs v-model="tab" align="left" active-color="primary" no-caps>
         <q-tab name="info" label="內容與附件" />
+        <q-tab v-if="change" name="items" :label="`變更項目（${change.items.length}）`" />
         <q-tab name="approval" label="簽核" />
         <q-tab name="comments" label="留言" />
         <q-tab name="history" label="異動歷程" />
@@ -222,7 +257,11 @@ onMounted(load)
             @remove="remove(g.key, $event)"
           />
         </q-tab-panel>
-        <q-tab-panel name="approval"><approval-timeline v-if="approval" :approval="approval" @changed="load" /></q-tab-panel>
+        <q-tab-panel name="items"><change-panel v-if="change" :form-id="id" :change="change" @changed="changeItems" /></q-tab-panel>
+        <q-tab-panel name="approval">
+          <adoption-history v-if="adoption" :form-id="id" :adoption="adoption" @changed="load" />
+          <approval-timeline v-if="approval" :approval="approval" @changed="load" />
+        </q-tab-panel>
         <q-tab-panel name="comments"><comment-panel :form-id="id" /></q-tab-panel>
         <q-tab-panel name="history"><audit-history :key="loaded" subject-type="FORM" :subject-id="id" /></q-tab-panel>
       </q-tab-panels>

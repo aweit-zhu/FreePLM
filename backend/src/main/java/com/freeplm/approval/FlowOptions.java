@@ -61,7 +61,7 @@ class FlowOptions {
     }
 
     List<Fact> facts(String typeCode) {
-        return provider(typeCode).map(FormFacts::facts).orElse(List.of());
+        return provider(typeCode).map(f -> f.facts(typeCode)).orElse(List.of());
     }
 
     boolean test(String typeCode, long formId, String key) {

@@ -6,14 +6,16 @@ import com.freeplm.attribute.AttributeService;
 import com.freeplm.attribute.AttributeTarget;
 import com.freeplm.audit.AuditService;
 import com.freeplm.audit.AuditSubject;
+import com.freeplm.common.ApiException.FieldError;
 import com.freeplm.common.ApiException;
 import com.freeplm.common.BusinessDate;
 import com.freeplm.common.OptimisticLock;
-import com.freeplm.common.TransactionLock;
 import com.freeplm.common.TransactionLock.Scope;
+import com.freeplm.common.TransactionLock;
 import com.freeplm.lifecycle.EditScopePolicy;
 import com.freeplm.part.DuplicateService.Content;
 import com.freeplm.part.MasterDataMapper.Category;
+import com.freeplm.part.PartMapper.DataRow;
 import com.freeplm.part.PartMapper.HeadRow;
 import com.freeplm.part.PartMapper.Part;
 import com.freeplm.part.PartMapper.PartScope;
@@ -22,6 +24,7 @@ import com.freeplm.part.PartMapper.ProductRef;
 import com.freeplm.part.PartMapper.Revision;
 import com.freeplm.version.VersionKind;
 import com.freeplm.version.VersionedData;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -119,6 +122,27 @@ class PartVersionData implements VersionedData {
         mapper.deleteProducts(part.id());
         saveProducts(part.id(), data.productIds());
         duplicates.useWaivers(waivers, part.id());
+    }
+
+    @Override
+    public long insertNext(long fromRevisionId, String rev, int revSeq, long actorId) {
+        return mapper.insertNextRevision(fromRevisionId, rev, revSeq, actorId);
+    }
+
+    /** 一料多號與必填的自訂屬性。 */
+    @Override
+    public List<FieldError> findSubmitProblems(long revisionId, boolean checkRequired) {
+        HeadRow head = mapper.findHead(revisionId);
+        DataRow d = mapper.findData(revisionId);
+        List<FieldError> problems = new ArrayList<>();
+        duplicates.findProblems(new Content(head.partId(), d.categoryId(), d.name(), d.specification()))
+                .forEach(p -> problems.add(new FieldError(null, p.code(), head.partNumber() + " " + p.message())));
+        if (checkRequired) {
+            attributes.missingRequired(AttributeTarget.PART, d.categoryId(), d.attributes())
+                    .forEach(label -> problems.add(new FieldError(null, "attribute_required",
+                            head.partNumber() + " 未填寫「" + label + "」")));
+        }
+        return problems;
     }
 
     /** 編輯與入庫共用的檢查。一料多號只在入庫時檢查，編輯時由畫面提醒。 */

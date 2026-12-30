@@ -68,9 +68,9 @@ public record FormConfig(
             locked = Boolean.TRUE.equals(locked);
         }
 
-        /** 內容存在 form.attributes 的屬性；內建欄位與附件另外儲存。 */
-        public boolean stored() {
-            return !locked && dataType != FieldType.ATTACHMENT;
+        /** 可以在表單填寫內容的屬性；附件與內建單據的專屬內容另外處理。 */
+        public boolean input() {
+            return dataType != FieldType.CORE && dataType != FieldType.ATTACHMENT;
         }
     }
 

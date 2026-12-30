@@ -159,6 +159,9 @@ onMounted(async () => {
       <template v-else>尚未設定流程，發布後這種單據才能使用。</template>
       <strong v-if="changed || flow.draft">{{ changed ? '有尚未儲存的修改。' : '有尚未發布的草稿。' }}</strong>
     </p>
+    <p v-if="flow.typeCode === 'IC'" class="text-body2 text-grey-8">
+      單據含零件改版時，系統會在最後一關之後自動加上「BOM 採用確認」，不需要在這裡設定，也不能移除。
+    </p>
     <q-banner v-if="problems.length || rejected.length" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
       目前不能發布：
       <ul class="q-my-none q-pl-lg">

@@ -2,8 +2,7 @@
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ApiError, api } from '@/api/client'
-import type { PartDetail } from '@/api/types'
+import { api } from '@/api/client'
 import AttributeValues from '@/components/AttributeValues.vue'
 import AuditHistory from '@/components/AuditHistory.vue'
 import CheckoutBar from '@/components/CheckoutBar.vue'
@@ -14,7 +13,6 @@ import StructurePanel from '@/pages/boms/StructurePanel.vue'
 import WhereUsedPanel from '@/pages/boms/WhereUsedPanel.vue'
 import PartDocumentsPanel from '@/pages/documents/PartDocumentsPanel.vue'
 import { formatTime } from '@/utils/audit'
-import { useAutosave } from '@/utils/autosave'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import DuplicatePanel from './DuplicatePanel.vue'
 import PartComparePanel from './PartComparePanel.vue'
@@ -22,13 +20,13 @@ import PartEditor from './PartEditor.vue'
 import ScopeDialog from './ScopeDialog.vue'
 import StateBadge from './StateBadge.vue'
 import { SCOPES, SOURCES, isReleased, revisionLabel } from './parts'
+import { usePart } from './work'
 
 /** openRevision 為開啟時顯示的版次，省略時為最新版次。 */
 const props = defineProps<{ id: number; openRevision?: number }>()
 const $q = useQuasar()
 const router = useRouter()
-const detail = ref<PartDetail | null>(null)
-const missing = ref(false)
+const { detail, missing, loaded, autosave, load } = usePart(() => props.id)
 const tab = ref('info')
 const changingScope = ref(false)
 const busy = ref(false)
@@ -36,29 +34,8 @@ const revisionId = ref<number | null>(props.openRevision ?? null)
 /** 預設顯示最新版次，可由版次歷程切換。 */
 const revision = computed(() => detail.value?.revisions.find((r) => r.id === revisionId.value) ?? detail.value?.revisions[0])
 
-let version = 0
-/** 每次載入後重建編輯畫面與歷程，避免沿用舊內容。 */
-const loaded = ref(0)
-
-const autosave = useAutosave<Record<string, unknown>>(async (body) => {
-  const saved = await api.put<{ version: number }>(`/parts/${props.id}/working-copy`, { ...body, version })
-  version = saved.version
-})
 const { errors, label: saveLabel } = autosave
 const editing = computed(() => !!detail.value?.checkout.mine && revision.value?.id === detail.value.revisions[0]!.id)
-
-async function load() {
-  try {
-    const found = await api.get<PartDetail>(`/parts/${props.id}`)
-    autosave.reset()
-    version = found.checkout.version ?? 0
-    detail.value = found
-    loaded.value++
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) missing.value = true
-    else notifyError(e)
-  }
-}
 
 /** 切換版次會關閉編輯畫面，因此先儲存並重新載入。 */
 async function show(id: number | null) {
@@ -123,6 +100,8 @@ onMounted(load)
     </page-header>
     <checkout-bar
       kind="PART"
+      :subject-id="id"
+      :label="detail.part.partNumber"
       :revision-id="detail.revisions[0]!.id"
       :checkout="detail.checkout"
       :save-label="saveLabel"
@@ -164,7 +143,10 @@ onMounted(load)
             </dd>
             <template v-if="detail.part.obsoleteFrom">
               <dt>停用日</dt>
-              <dd>{{ detail.part.obsoleteFrom }}</dd>
+              <dd>
+                {{ detail.part.obsoleteFrom }}
+                <router-link v-if="detail.part.obsoleteFormId" class="q-ml-sm" :to="`/forms/${detail.part.obsoleteFormId}`">{{ detail.part.obsoleteFormNumber }}</router-link>
+              </dd>
             </template>
             <dt>規格</dt>
             <dd class="prewrap">{{ revision.specification || '—' }}</dd>
@@ -205,6 +187,7 @@ onMounted(load)
                 <th class="text-left">狀態</th>
                 <th class="text-left">生效日</th>
                 <th class="text-left">名稱與規格</th>
+                <th class="text-left">發行單據</th>
                 <th class="text-left">變更說明</th>
                 <th class="text-left">最後修改</th>
                 <th class="text-right">操作</th>
@@ -219,7 +202,11 @@ onMounted(load)
                   {{ r.name }}
                   <div class="text-caption text-grey-8">{{ r.specification }}</div>
                 </td>
-                <td>{{ r.changeNote || '—' }}</td>
+                <td>
+                  <router-link v-if="r.releasedFormId" :to="`/forms/${r.releasedFormId}`">{{ r.releasedFormNumber }}</router-link>
+                  <template v-else>—</template>
+                </td>
+                <td class="prewrap">{{ r.changeNote || '—' }}</td>
                 <td>{{ r.updatedByName }}<br />{{ formatTime(r.updatedAt) }}</td>
                 <td class="text-right">
                   <q-btn flat dense color="primary" label="查看" :aria-label="`查看 ${revisionLabel(r)} 版`" @click="show(r.id)" />

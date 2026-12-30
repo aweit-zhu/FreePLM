@@ -22,7 +22,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 單據自訂屬性的檢查與顯示。內容以屬性代碼為鍵，存於 form.attributes。 */
+/** 單據屬性的檢查與顯示。內容以屬性代碼為鍵。 */
 @Component
 class FormAttributes {
 
@@ -40,7 +40,7 @@ class FormAttributes {
     ObjectNode merge(FormConfig config, Map<String, String> submitted, JsonNode current, List<FieldError> errors) {
         ObjectNode result = JsonNodeFactory.instance.objectNode();
         current.propertyStream().forEach(e -> result.set(e.getKey(), e.getValue()));
-        Map<String, Field> fields = config.fields().stream().filter(Field::stored).collect(Collectors.toMap(Field::key, f -> f));
+        Map<String, Field> fields = config.fields().stream().filter(Field::input).collect(Collectors.toMap(Field::key, f -> f));
         (submitted == null ? Map.<String, String>of() : submitted).forEach((key, text) -> {
             Field f = fields.get(key);
             if (f == null) {
@@ -65,7 +65,7 @@ class FormAttributes {
 
     /** 送簽時尚未填寫的必填屬性。attachedKeys 為已有附件的附件屬性。 */
     List<FieldError> missingAtSubmit(FormConfig config, JsonNode values, Set<String> attachedKeys) {
-        return config.fields().stream().filter(f -> !f.locked() && f.requiredAt() != RequiredAt.OPTIONAL)
+        return config.fields().stream().filter(f -> f.dataType() != FieldType.CORE && f.requiredAt() != RequiredAt.OPTIONAL)
                 .filter(f -> f.dataType() == FieldType.ATTACHMENT ? !attachedKeys.contains(f.key()) : !values.has(f.key()))
                 .map(FormAttributes::missing).toList();
     }
@@ -140,7 +140,7 @@ class FormAttributes {
     List<Map<String, FieldValue>> describe(List<Field> fields, List<JsonNode> values) {
         Map<FieldType, Set<Long>> ids = new EnumMap<>(FieldType.class);
         for (Field f : fields) {
-            if (f.stored() && f.dataType().reference()) {
+            if (f.input() && f.dataType().reference()) {
                 values.stream().filter(v -> v.has(f.key()))
                         .forEach(v -> ids.computeIfAbsent(f.dataType(), t -> new TreeSet<>()).add(v.get(f.key()).asLong()));
             }
@@ -151,7 +151,7 @@ class FormAttributes {
         return values.stream().map(v -> {
             Map<String, FieldValue> result = new LinkedHashMap<>();
             for (Field f : fields) {
-                if (f.stored() && v.has(f.key())) {
+                if (f.input() && v.has(f.key())) {
                     String text = v.get(f.key()).asString();
                     result.put(f.key(), new FieldValue(text,
                             f.dataType().reference() ? labels.get(f.dataType()).get(Long.valueOf(text)) : text));

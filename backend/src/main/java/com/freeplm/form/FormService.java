@@ -46,7 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** 所有單據共用的建立、編輯、取消、移交、附件與留言。 */
 @Service
-class FormService implements UnfinishedWorkProvider {
+class FormService implements UnfinishedWorkProvider, FormDrafts {
 
     /** 不含屬性原始內容。 */
     record FormSummary(long id, String formNumber, long typeId, String typeCode, String typeName, String title,
@@ -80,6 +80,7 @@ class FormService implements UnfinishedWorkProvider {
     private final FormMapper mapper;
     private final FormTypeService types;
     private final FormAttributes attributes;
+    private final FormContents contents;
     private final FormLifecycle lifecycle;
     private final TeamService teams;
     private final PermissionHolders holders;
@@ -89,12 +90,13 @@ class FormService implements UnfinishedWorkProvider {
     private final AuditService audit;
     private final SearchIndex search;
 
-    FormService(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormLifecycle lifecycle,
-            TeamService teams, PermissionHolders holders, FormApprovals approvals, StoredFiles files, NumberSequence numbers, AuditService audit,
-            SearchIndex search) {
+    FormService(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormContents contents,
+            FormLifecycle lifecycle, TeamService teams, PermissionHolders holders, FormApprovals approvals, StoredFiles files,
+            NumberSequence numbers, AuditService audit, SearchIndex search) {
         this.mapper = mapper;
         this.types = types;
         this.attributes = attributes;
+        this.contents = contents;
         this.lifecycle = lifecycle;
         this.teams = teams;
         this.holders = holders;
@@ -130,7 +132,7 @@ class FormService implements UnfinishedWorkProvider {
         FormConfig config = types.config(form.typeVersionId());
         boolean owner = form.ownerId() == me.id();
         return new FormDetail(FormSummary.of(form), config.fields(),
-                attributes.describe(config.fields(), List.of(form.attributes())).get(0), attachments(id),
+                attributes.describe(config.fields(), List.of(contents.read(form))).get(0), attachments(id),
                 owner && form.category() == StateCategory.DRAFT,
                 owner && config.transitions().stream()
                         .anyMatch(t -> t.event() == FormEvent.CANCEL && t.from().equals(form.stateCode())),
@@ -151,6 +153,33 @@ class FormService implements UnfinishedWorkProvider {
 
     @Transactional
     public FormDetail create(long typeId, FormInput input, CurrentUser me) {
+        return get(insert(typeId, input, me), me);
+    }
+
+    @Override
+    @Transactional
+    public long create(String typeCode, String title, TeamSubject team, Map<String, String> attributes, CurrentUser me) {
+        return insert(types.idOf(typeCode), new FormInput(title, team.productId(), team.projectId(), attributes), me);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String denied(String typeCode, CurrentUser me) {
+        try {
+            types.requireCreatable(types.idOf(typeCode), me);
+            return null;
+        } catch (ApiException e) {
+            return e.getMessage();
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Long creatable(String typeCode, CurrentUser me) {
+        return denied(typeCode, me) == null ? types.idOf(typeCode) : null;
+    }
+
+    private long insert(long typeId, FormInput input, CurrentUser me) {
         TypeRow type = types.requireCreatable(typeId, me);
         FormConfig config = types.config(type.activeVersionId());
         List<FieldError> errors = new ArrayList<>();
@@ -159,11 +188,12 @@ class FormService implements UnfinishedWorkProvider {
         requireValid(errors);
         String number = nextNumber(typeId, config, BusinessDate.today());
         long id = mapper.insert(number, type.activeVersionId(), input.title().strip(), config.initialState().code(), team,
-                values, me.id());
+                FormContents.stored(config, values), me.id());
+        contents.saveLocked(id, type.code(), config, values);
         FormRow created = require(id);
         audit.record(me.id(), AuditAction.CREATE, FormLifecycle.target(created), null, snapshot(created, config), null);
         search.refresh(SearchKind.FORM, id);
-        return get(id, me);
+        return id;
     }
 
     /** 編號規則調整後，新的格式可能產生已使用過的編號，因此略過。 */
@@ -180,13 +210,16 @@ class FormService implements UnfinishedWorkProvider {
     public FormDetail update(long id, FormInput input, int version, CurrentUser me) {
         FormRow before = requireEditable(id, me);
         FormConfig config = types.config(before.typeVersionId());
+        Map<String, Object> old = snapshot(before, config);
         List<FieldError> errors = new ArrayList<>();
         TeamSubject team = team(input, before.team(), errors);
-        ObjectNode values = attributes.merge(config, input.attributes(), before.attributes(), errors);
+        ObjectNode values = attributes.merge(config, input.attributes(), contents.read(before), errors);
         requireValid(errors);
-        OptimisticLock.check(mapper.update(id, input.title().strip(), team, values, version, me.id()));
+        OptimisticLock.check(mapper.update(id, input.title().strip(), team, FormContents.stored(config, values), version,
+                me.id()));
+        contents.saveLocked(id, before.typeCode(), config, values);
         FormRow after = require(id);
-        audit.recordUpdate(me.id(), FormLifecycle.target(after), snapshot(before, config), snapshot(after, config));
+        audit.recordUpdate(me.id(), FormLifecycle.target(after), old, snapshot(after, config));
         search.refresh(SearchKind.FORM, id);
         return get(id, me);
     }
@@ -369,6 +402,6 @@ class FormService implements UnfinishedWorkProvider {
 
     private Map<String, Object> snapshot(FormRow f, FormConfig config) {
         return Map.of("formNumber", f.formNumber(), "formType", f.typeName(), "title", f.title(), "team",
-                f.teamCode() + " " + f.teamName(), "attributes", attributes.snapshot(config, f.attributes()));
+                f.teamCode() + " " + f.teamName(), "attributes", attributes.snapshot(config, contents.read(f)));
     }
 }

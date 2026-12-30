@@ -94,7 +94,14 @@ function retry(step: ApprovalStep) {
       </q-timeline-entry>
     </q-timeline>
   </section>
-  <reassign-dialog v-if="reassigning" :task="reassigning" @close="reassigning = null" @saved="emit('changed')" />
+  <reassign-dialog
+    v-if="reassigning"
+    title="改派簽核人"
+    :current="reassigning.assigneeName"
+    :url="`/approval-tasks/${reassigning.id}/reassign`"
+    @close="reassigning = null"
+    @saved="emit('changed')"
+  />
   <resolve-dialog v-if="resolving" :step="resolving" @close="resolving = null" @saved="emit('changed')" />
 </template>
 

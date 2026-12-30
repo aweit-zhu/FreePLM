@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ApiError, api } from '@/api/client'
-import type { BomDetail, BomWarning } from '@/api/types'
 import AuditHistory from '@/components/AuditHistory.vue'
 import CheckoutBar from '@/components/CheckoutBar.vue'
 import IterationPanel from '@/components/IterationPanel.vue'
@@ -9,27 +7,16 @@ import PageHeader from '@/components/PageHeader.vue'
 import MessagePage from '@/pages/MessagePage.vue'
 import StateBadge from '@/pages/parts/StateBadge.vue'
 import { STATES, revisionLabel } from '@/pages/parts/parts'
-import { useAutosave } from '@/utils/autosave'
 import { notifyError } from '@/utils/notify'
 import BomContentView from './BomContentView.vue'
 import BomEditor from './BomEditor.vue'
 import StructurePanel from './StructurePanel.vue'
+import { useBom } from './work'
 
 /** openRevision 為開啟時顯示的版次，省略時為最新版次。 */
 const props = defineProps<{ id: number; openRevision?: number }>()
-const detail = ref<BomDetail | null>(null)
-const missing = ref(false)
+const { detail, missing, warnings, loaded, autosave, load } = useBom(() => props.id)
 const tab = ref('lines')
-const warnings = ref<BomWarning[]>([])
-let version = 0
-/** 每次載入後重建編輯畫面與歷程，避免沿用舊內容。 */
-const loaded = ref(0)
-
-const autosave = useAutosave<Record<string, unknown>>(async (body) => {
-  const saved = await api.put<{ version: number; warnings: BomWarning[] }>(`/boms/${props.id}/working-copy`, { ...body, version })
-  version = saved.version
-  warnings.value = saved.warnings
-})
 const { errors, label: saveLabel } = autosave
 
 const revision = computed(() => detail.value?.revisions.find((r) => r.id === detail.value?.revisionId))
@@ -37,20 +24,6 @@ const isLatest = computed(() => detail.value?.revisionId === detail.value?.revis
 const revisionOptions = computed(() =>
   detail.value?.revisions.map((r) => ({ value: r.id, label: `${revisionLabel(r)}（${STATES[r.state].label}）` })),
 )
-
-async function load(revisionId?: number) {
-  try {
-    const found = await api.get<BomDetail>(`/boms/${props.id}`, { revisionId })
-    autosave.reset()
-    version = found.checkout.version ?? 0
-    warnings.value = found.warnings
-    detail.value = found
-    loaded.value++
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) missing.value = true
-    else notifyError(e)
-  }
-}
 
 /** 切換到其他版次前先儲存修改。 */
 async function show(revisionId: number) {
@@ -75,6 +48,8 @@ onMounted(() => load(props.openRevision))
     </page-header>
     <checkout-bar
       kind="BOM"
+      :subject-id="id"
+      :label="`${detail.bom.partNumber} 的 BOM`"
       :revision-id="detail.revisions[0]!.id"
       :checkout="detail.checkout"
       :save-label="saveLabel"
@@ -105,6 +80,11 @@ onMounted(() => load(props.openRevision))
             />
             <state-badge :state="detail.bom.obsolete ? 'OBSOLETE' : revision.state" />
             <span v-if="revision.effectiveFrom">{{ revision.effectiveFrom }} 生效</span>
+            <router-link v-if="revision.releasedFormId" :to="`/forms/${revision.releasedFormId}`">{{ revision.releasedFormNumber }}</router-link>
+            <span v-if="detail.bom.obsoleteFrom">
+              {{ detail.bom.obsoleteFrom }} 停用
+              <router-link v-if="detail.bom.obsoleteFormId" :to="`/forms/${detail.bom.obsoleteFormId}`">{{ detail.bom.obsoleteFormNumber }}</router-link>
+            </span>
           </div>
           <bom-editor
             v-if="detail.checkout.mine && isLatest"

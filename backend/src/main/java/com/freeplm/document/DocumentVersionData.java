@@ -6,14 +6,16 @@ import com.freeplm.attribute.AttributeService;
 import com.freeplm.attribute.AttributeTarget;
 import com.freeplm.audit.AuditService;
 import com.freeplm.audit.AuditSubject;
+import com.freeplm.common.ApiException.FieldError;
 import com.freeplm.common.ApiException;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.document.DocumentMapper.ContentRow;
 import com.freeplm.document.DocumentMapper.HeadRow;
-import com.freeplm.storage.StoredFiles;
 import com.freeplm.storage.StoredFiles.StoredFile;
+import com.freeplm.storage.StoredFiles;
 import com.freeplm.version.VersionKind;
 import com.freeplm.version.VersionedData;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,9 +92,35 @@ class DocumentVersionData implements VersionedData {
         mapper.updateType(head.subjectId(), data.type());
         OptimisticLock.check(mapper.updateRevision(head.revisionId(), data, me.id()));
         mapper.deleteFiles(head.revisionId());
-        for (int i = 0; i < data.files().size(); i++) {
-            mapper.insertFile(head.revisionId(), data.files().get(i), i + 1);
+        insertFiles(head.revisionId(), data.files());
+    }
+
+    private void insertFiles(long revisionId, List<Long> fileIds) {
+        for (int i = 0; i < fileIds.size(); i++) {
+            mapper.insertFile(revisionId, fileIds.get(i), i + 1);
         }
+    }
+
+    @Override
+    public long insertNext(long fromRevisionId, String rev, int revSeq, long actorId) {
+        long id = mapper.insertNextRevision(fromRevisionId, rev, revSeq, actorId);
+        insertFiles(id, mapper.findFileIds(fromRevisionId));
+        return id;
+    }
+
+    @Override
+    public List<FieldError> findSubmitProblems(long revisionId, boolean checkRequired) {
+        String number = mapper.findHead(revisionId).documentNumber();
+        DocumentData data = load(revisionId);
+        List<FieldError> problems = new ArrayList<>();
+        if (data.files().isEmpty()) {
+            problems.add(new FieldError(null, "file_required", number + " 至少需要一個檔案"));
+        }
+        if (checkRequired) {
+            attributes.missingRequired(AttributeTarget.DOCUMENT, null, data.attributes()).forEach(label -> problems.add(
+                    new FieldError(null, "attribute_required", number + " 未填寫「" + label + "」")));
+        }
+        return problems;
     }
 
     void requireType(long documentId, long revisionId, DocumentData data) {

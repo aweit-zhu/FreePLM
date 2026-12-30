@@ -43,7 +43,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /** BOM 的建立、查詢與明細編輯。 */
 @Service
-class BomService {
+public class BomService {
 
     /** 位號數量與用量不同的提醒，不阻擋儲存。 */
     record Warning(long partId, String message) {
@@ -136,6 +136,13 @@ class BomService {
         audit.record(me.id(), AuditAction.CREATE, new AuditService.Target(AuditSubject.BOM, id, part.partNumber()), null,
                 Map.of("partNumber", part.partNumber(), "version", "A.1"), null);
         return get(id, null, me);
+    }
+
+    /** 零件的 BOM；尚無 BOM 的自製零件會先建立 A.1。 */
+    @Transactional
+    public long ensure(long partId, CurrentUser me) {
+        ParentPart part = mapper.findParent(partId);
+        return part != null && part.bomId() != null ? part.bomId() : create(partId, me).bom().id();
     }
 
     /** 儲存出庫者的工作副本，並回傳提醒。有任何錯誤時整份不儲存。 */

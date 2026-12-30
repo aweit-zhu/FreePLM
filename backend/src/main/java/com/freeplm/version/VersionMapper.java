@@ -1,10 +1,13 @@
 package com.freeplm.version;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options.FlushCachePolicy;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -74,6 +77,62 @@ interface VersionMapper {
             FROM revision_iteration i JOIN ${k.table} r ON r.id = i.${k.column} WHERE i.id = #{id}
             """)
     Snapshot findSnapshot(@Param("k") VersionKind kind, @Param("id") long id);
+
+    /** releasedId 等欄位為最新的已發行版次，從未發行時為 null。formId 為占用這筆資料的單據。 */
+    record SubjectRow(long revisionId, LocalDate obsoleteFrom, Long releasedId, String releasedRev, Integer releasedSeq,
+            LocalDate releasedFrom, Long formId, String formNumber) {
+    }
+
+    @Select("""
+            SELECT r.id AS revision_id, m.obsolete_from, p.id AS released_id, p.rev AS released_rev, p.rev_seq AS released_seq,
+                   p.effective_from AS released_from, f.id AS form_id, f.form_number
+            FROM ${k.master} m
+            JOIN LATERAL (SELECT id FROM ${k.table} WHERE ${k.subject} = m.id ORDER BY rev_seq DESC LIMIT 1) r ON true
+            LEFT JOIN LATERAL (SELECT * FROM ${k.table} WHERE ${k.subject} = m.id AND status = 'RELEASED'
+                               ORDER BY rev_seq DESC LIMIT 1) p ON true
+            LEFT JOIN form_item i ON i.${k.subject} = m.id AND i.active LEFT JOIN form f ON f.id = i.form_id
+            WHERE m.id = #{id}
+            """)
+    SubjectRow findSubject(@Param("k") VersionKind kind, @Param("id") long id);
+
+    @Select("SELECT id FROM ${k.master} WHERE id = #{id} FOR UPDATE")
+    @Options(flushCache = FlushCachePolicy.TRUE)
+    Long lockSubject(@Param("k") VersionKind kind, @Param("id") long id);
+
+    @Select("""
+            SELECT p.id FROM ${k.table} r JOIN ${k.table} p ON p.${k.subject} = r.${k.subject} AND p.status = 'RELEASED'
+                AND p.rev_seq < r.rev_seq
+            WHERE r.id = #{id} ORDER BY p.rev_seq DESC LIMIT 1
+            """)
+    Long findPrevious(@Param("k") VersionKind kind, @Param("id") long revisionId);
+
+    @Update("UPDATE ${k.table} SET status = #{status} WHERE id = #{id} AND status <> 'RELEASED'")
+    int updateStatus(@Param("k") VersionKind kind, @Param("id") long revisionId, @Param("status") String status);
+
+    @Update("""
+            UPDATE ${k.table} SET status = 'RELEASED', effective_from = #{date}, released_form_id = #{formId},
+                   change_note = #{note}
+            WHERE id = #{id} AND status <> 'RELEASED'
+            """)
+    int release(@Param("k") VersionKind kind, @Param("id") long revisionId, @Param("date") LocalDate date,
+            @Param("formId") long formId, @Param("note") String note);
+
+    @Update("""
+            UPDATE revision_iteration i SET is_released = true FROM ${k.table} r
+            WHERE r.id = #{id} AND i.${k.column} = r.id AND i.iteration_no = r.iteration_no
+            """)
+    void markReleased(@Param("k") VersionKind kind, @Param("id") long revisionId);
+
+    @Update("""
+            UPDATE ${k.master} SET obsolete_from = #{date}, obsolete_form_id = #{formId}
+            WHERE id = #{id} AND obsolete_from IS NULL
+            """)
+    int obsolete(@Param("k") VersionKind kind, @Param("id") long id, @Param("date") LocalDate date,
+            @Param("formId") long formId);
+
+    /** 明細、小版本與出庫由外鍵一併刪除。 */
+    @Delete("DELETE FROM ${k.table} WHERE id = #{id} AND status <> 'RELEASED'")
+    int deleteRevision(@Param("k") VersionKind kind, @Param("id") long revisionId);
 
     String CHECKED_OUT = """
             SELECT CASE WHEN c.part_revision_id IS NOT NULL THEN 'PART' WHEN c.bom_revision_id IS NOT NULL THEN 'BOM'

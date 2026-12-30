@@ -71,7 +71,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'forms/:id(\\d+)',
             component: () => import('@/pages/forms/FormPage.vue'),
-            props: (r) => ({ id: Number(r.params.id), openTab: r.query.tab === 'approval' ? 'approval' : undefined }),
+            props: (r) => ({ id: Number(r.params.id), openTab: ['items', 'approval'].find((t) => t === r.query.tab) }),
             meta: { title: '單據' },
           },
           {

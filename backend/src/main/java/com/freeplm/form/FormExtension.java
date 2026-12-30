@@ -1,0 +1,23 @@
+package com.freeplm.form;
+
+import com.freeplm.common.ApiException.FieldError;
+import java.util.List;
+import tools.jackson.databind.JsonNode;
+
+/** 內建單據的專屬資料，由負責的模組實作。寫入都在單據的交易內，且單據已鎖定。 */
+public interface FormExtension {
+
+    boolean supports(String typeCode);
+
+    /** 內建欄位的內容，以屬性代碼為鍵，格式與 form.attributes 相同；沒有填寫的不列出。 */
+    JsonNode values(long formId);
+
+    /** 建立或修改單據時儲存內建欄位。 */
+    void save(long formId, JsonNode values);
+
+    /** 送簽前對專屬資料的檢查，與必填屬性一起列出。 */
+    List<FieldError> findSubmitProblems(long formId);
+
+    /** 狀態切換時處理專屬資料，丟出例外時整個操作不成立。actorId 為空代表由系統觸發。 */
+    void onTransition(long formId, FormEvent event, Long actorId);
+}

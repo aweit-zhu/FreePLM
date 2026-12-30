@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** 簽核代理人。代理權在操作當下判斷，不改寫任務的簽核人，因此不會轉移給代理人的代理人。 */
 @Service
-class DelegationService {
+public class DelegationService {
 
     record Delegation(long id, long delegatorId, String delegatorName, long delegateId, String delegateName, LocalDate startDate,
             LocalDate endDate) {
@@ -122,11 +122,11 @@ class DelegationService {
     }
 
     /** 目前是否為指定人員的代理人。 */
-    boolean active(long delegateId, long delegatorId) {
+    public boolean active(long delegateId, long delegatorId) {
         return mapper.findDelegates(List.of(delegatorId), BusinessDate.today()).contains(delegateId);
     }
 
-    List<Long> delegatesOf(Collection<Long> delegatorIds) {
+    public List<Long> delegatesOf(Collection<Long> delegatorIds) {
         return delegatorIds.isEmpty() ? List.of() : mapper.findDelegates(delegatorIds, BusinessDate.today());
     }
 

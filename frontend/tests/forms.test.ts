@@ -17,9 +17,9 @@ const field = (key: string, dataType: FormFieldType, extra: Partial<FormField> =
 })
 
 describe('依設定產生的單據欄位', () => {
-  it('略過內建欄位，附件另外處理', () => {
+  it('略過核心資料，附件另外處理', () => {
     const fields = [field('items', 'CORE', { locked: true }), field('reason', 'LONG_TEXT', { locked: true }), field('f1', 'TEXT'), field('f2', 'ATTACHMENT')]
-    expect(inputFields(fields).map((f) => f.key)).toEqual(['f1'])
+    expect(inputFields(fields).map((f) => f.key)).toEqual(['reason', 'f1'])
     expect(attachmentFields(fields).map((f) => f.key)).toEqual(['f2'])
   })
 
