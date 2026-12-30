@@ -23,6 +23,11 @@ public interface WorkflowProgram {
 
     String label();
 
+    /** 顯示在流程設定頁的用途與適用單據。 */
+    default String description() {
+        return "";
+    }
+
     default List<ProgramOutput> outputs() {
         return List.of();
     }

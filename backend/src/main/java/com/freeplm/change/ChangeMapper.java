@@ -173,6 +173,23 @@ interface ChangeMapper {
             """)
     List<BomPart> findBomParts(@Param("revisionId") long bomRevisionId, @Param("date") LocalDate date);
 
+    /** 逐階展開後，在指定日期沒有生效 BOM 的自製零件。同單發行或改版的 BOM 視為已有。 */
+    @Select("""
+            WITH RECURSIVE current AS MATERIALIZED (SELECT part_id, id FROM bom_revision_at(#{date}, false)),
+            down AS (
+                SELECT part_id FROM bom_component WHERE bom_revision_id = #{revisionId}
+                UNION
+                SELECT c.part_id FROM down d JOIN current b ON b.part_id = d.part_id JOIN bom_component c ON c.bom_revision_id = b.id)
+            SELECT p.part_number FROM down JOIN part p ON p.id = down.part_id
+            JOIN part_revision_at(#{date}, true) a ON a.part_id = p.id
+            JOIN part_revision r ON r.id = a.id AND r.source = 'MAKE'
+            WHERE NOT EXISTS (SELECT 1 FROM current b WHERE b.part_id = p.id)
+              AND NOT EXISTS (SELECT 1 FROM form_item i JOIN bom b ON b.id = i.bom_id
+                              WHERE i.form_id = #{formId} AND i.action <> 'OBSOLETE' AND b.part_id = p.id)
+            ORDER BY p.part_number
+            """)
+    List<String> findPartsWithoutBom(@Param("formId") long formId, @Param("revisionId") long bomRevisionId, @Param("date") LocalDate date);
+
     /** 指定日期當天或之後仍有效，且使用這個零件的 BOM。 */
     @Select("""
             SELECT DISTINCT b.id, p.part_number FROM active_bom_link(#{date}) l

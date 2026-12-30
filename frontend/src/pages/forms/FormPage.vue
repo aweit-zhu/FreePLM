@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuasar } from 'quasar'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError, api } from '@/api/client'
 import type { Adoption, ChangeView, EcnView, EcrView, FormApproval, FormAttachment, FormDetail, FormState, FormType, PhaseReview, StoredFile } from '@/api/types'
@@ -10,6 +10,7 @@ import ImpactView from '@/components/ImpactView.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ApprovalTimeline from '@/pages/approvals/ApprovalTimeline.vue'
 import DecisionPanel from '@/pages/approvals/DecisionPanel.vue'
+import { isExecuting } from '@/pages/approvals/approvals'
 import AdoptionHistory from '@/pages/changes/AdoptionHistory.vue'
 import AdoptionPanel from '@/pages/changes/AdoptionPanel.vue'
 import ChangePanel from '@/pages/changes/ChangePanel.vue'
@@ -241,7 +242,30 @@ const upload = (key: string, files: File[]) =>
 const remove = (key: string, file: StoredFile) =>
   changeFiles(key, [() => api.delete<FormAttachment[]>(`/forms/${props.id}/attachments/${file.id}`)])
 
+/** 程式關卡在背景執行，完成後自動更新畫面；最多等候約一分鐘。 */
+const REFRESH_DELAY = 1500
+const MAX_REFRESHES = 40
+let refreshes = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+
+async function refresh() {
+  try {
+    const progress = await api.get<FormApproval>(`/forms/${props.id}/approval`)
+    if (isExecuting(progress)) approval.value = progress
+    else await load()
+  } catch {
+    // 背景更新失敗時保留目前的畫面，使用者可以自行重新整理
+  }
+}
+
+watch(approval, (current) => {
+  clearTimeout(timer)
+  if (!isExecuting(current)) refreshes = 0
+  else if (refreshes++ < MAX_REFRESHES) timer = setTimeout(refresh, REFRESH_DELAY)
+})
+
 onMounted(load)
+onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>

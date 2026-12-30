@@ -89,6 +89,14 @@ class ReleaseValidator {
         }
     }
 
+    /** 只檢查 BOM 的子零件在生效日能否使用。 */
+    List<FieldError> checkBomParts(List<Item> items, LocalDate effectiveDate) {
+        List<FieldError> errors = new ArrayList<>();
+        items.stream().filter(i -> i.kind() == VersionKind.BOM && i.action() != Action.OBSOLETE)
+                .forEach(i -> bomParts(errors, items, i, effectiveDate));
+        return errors;
+    }
+
     private void bomParts(List<FieldError> errors, List<Item> items, Item item, LocalDate date) {
         Set<Long> released = subjects(items, VersionKind.PART, Action.RELEASE);
         Set<Long> obsoleted = subjects(items, VersionKind.PART, Action.OBSOLETE);

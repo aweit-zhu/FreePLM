@@ -368,6 +368,8 @@ table.lt{min-width:0;margin-top:8px}.lt th,.lt td{text-align:left;vertical-align
 <div class="two">
 <div><h3>程式關卡的規則</h3><ol>
 <li>可選內建程式，或管理員登記過的外部網址</li>
+<li>內建「重複料號檢查」：相同或相似的零件尚未放行或說明就退回；回傳相似零件數</li>
+<li>內建「BOM 完整性檢查」：子零件未發行或已停用就退回；回傳缺少 BOM 的自製零件數</li>
 <li>送出單據編號、屬性、受影響項目與唯一識別碼</li>
 <li>兩種等待方式：馬上取得結果，或對方處理完再回呼 FreePLM</li>
 <li>對方可一併回傳數值，例如預估成本，供後面關卡判斷</li>

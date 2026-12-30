@@ -50,7 +50,7 @@ public class ProgramClient {
         }
     }
 
-    public record BuiltinProgram(String code, String label, List<ProgramOutput> outputs) {
+    public record BuiltinProgram(String code, String label, String description, List<ProgramOutput> outputs) {
     }
 
     public static final int MAX_BODY = 1024 * 1024;
@@ -72,7 +72,7 @@ public class ProgramClient {
     }
 
     public List<BuiltinProgram> builtins() {
-        return programs.values().stream().map(p -> new BuiltinProgram(p.code(), p.label(), p.outputs()))
+        return programs.values().stream().map(p -> new BuiltinProgram(p.code(), p.label(), p.description(), p.outputs()))
                 .sorted(java.util.Comparator.comparing(BuiltinProgram::code)).toList();
     }
 

@@ -100,7 +100,7 @@ class DuplicateService {
         }).toList();
     }
 
-    private static boolean isExplained(MatchView m) {
+    static boolean isExplained(MatchView m) {
         return m.waivers().stream().anyMatch(w -> m.part().kind() == MatchKind.SIMILAR || w.kind() == MatchKind.EXACT);
     }
 

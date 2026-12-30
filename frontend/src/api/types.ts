@@ -1057,7 +1057,7 @@ export interface ProgramOutput {
 
 export interface FlowOptions {
   teamRoles: { id: number; label: string }[]
-  builtins: { code: string; label: string; outputs: ProgramOutput[] }[]
+  builtins: { code: string; label: string; description: string; outputs: ProgramOutput[] }[]
   endpoints: { id: number; name: string; active: boolean; outputs: ProgramOutput[] }[]
 }
 

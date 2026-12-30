@@ -55,6 +55,8 @@ const program = computed({
   },
 })
 
+const description = computed(() => props.options.builtins.find((b) => b.code === step.value.handler)?.description)
+
 const conditional = computed({
   get: () => !!step.value.condition,
   set: (on: boolean) => (step.value.condition = on && props.subjects.length ? { match: 'ALL', rules: [ruleFor(props.subjects[0]!)] } : null),
@@ -145,6 +147,7 @@ function removeRule(i: number) {
       :hint="subjects.length || step.condition ? undefined : '單據沒有可以判斷的屬性，前面也沒有程式關卡'"
     />
   </div>
+  <p v-if="description" class="text-body2 text-grey-8 q-mt-sm q-mb-none">{{ description }}</p>
   <div v-if="step.condition" class="rules q-mt-sm">
     <q-option-group
       v-if="step.condition.rules.length > 1"

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createApp, h } from 'vue'
 import type { ApprovalFlow, ApprovalStep, ApprovalTask, FlowOptions, FlowStep, FormApproval, FormField, ProgramCall } from '@/api/types'
 import ApprovalTimeline from '@/pages/approvals/ApprovalTimeline.vue'
-import { callText, personOf } from '@/pages/approvals/approvals'
+import { callText, isExecuting, personOf } from '@/pages/approvals/approvals'
 import { moved, newStep, operatorsOf, problemsOf, ruleFor, subjectOf, subjectsOf } from '@/pages/settings/flows'
 
 const field = (key: string, dataType: FormField['dataType']): FormField => ({
@@ -28,7 +28,7 @@ const flow: ApprovalFlow = {
 }
 const options: FlowOptions = {
   teamRoles: [{ id: 1, label: '研發主管' }],
-  builtins: [{ code: 'COST', label: '成本試算', outputs: [{ key: 'cost', label: '預估成本', type: 'NUMBER' }] }],
+  builtins: [{ code: 'COST', label: '成本試算', description: '', outputs: [{ key: 'cost', label: '預估成本', type: 'NUMBER' }] }],
   endpoints: [],
 }
 const manual = (name: string, extra: Partial<FlowStep> = {}): FlowStep => ({
@@ -195,5 +195,17 @@ describe('簽核歷程', () => {
     expect(text, '略過的關卡不列出簽核人').not.toContain('人員5')
     expect([...root.querySelectorAll('button')].filter((b) => b.textContent?.includes('改派'))).toHaveLength(1)
     app.unmount()
+  })
+})
+
+describe('程式執行中', () => {
+  const approval = (stepStatus: string, callStatus: string) =>
+    ({ rounds: [{ steps: [{ status: stepStatus, calls: [{ status: callStatus }] }] }] }) as unknown as FormApproval
+
+  it('只有等待執行時需要自動更新', () => {
+    expect(isExecuting(approval('ACTIVE', 'PENDING'))).toBe(true)
+    expect(isExecuting(approval('ACTIVE', 'WAITING')), '等待對方回呼可能要數小時').toBe(false)
+    expect(isExecuting(approval('PASSED', 'SUCCEEDED'))).toBe(false)
+    expect(isExecuting(null)).toBe(false)
   })
 })

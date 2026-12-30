@@ -1,4 +1,4 @@
-import type { ApprovalRound, ApprovalStep, ApprovalTask, ProgramCall, ProgramResult, StepStatus, TaskStatus } from '@/api/types'
+import type { ApprovalRound, ApprovalStep, ApprovalTask, FormApproval, ProgramCall, ProgramResult, StepStatus, TaskStatus } from '@/api/types'
 
 export const ROUND_LABELS: Record<ApprovalRound['status'], string> = {
   IN_PROGRESS: '簽核中',
@@ -52,6 +52,10 @@ export function callText(c: ProgramCall): string {
   if (c.resolvedBy) return `${c.resolvedBy} 人工判定為「${RESULT_LABELS[c.result!]}」`
   return c.result ? RESULT_LABELS[c.result] : CALL_LABELS[c.status]
 }
+
+/** 最近一次送簽有程式正在等待執行，很快會有結果。 */
+export const isExecuting = (a: FormApproval | null) =>
+  !!a?.rounds[0]?.steps.some((s) => s.status === 'ACTIVE' && s.calls.some((c) => c.status === 'PENDING'))
 
 export function stepCaption(s: ApprovalStep): string {
   if (s.kind === 'PROGRAM') return `程式：${s.program}`
