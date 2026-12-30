@@ -285,7 +285,7 @@ npm run down                      # 移除測試環境與它的資料
 - **JWT 加逐次檢查**：權杖放在網頁程式讀不到的 HttpOnly Cookie。每次請求都確認帳號仍啟用、權杖未作廢，並載入目前的權限。
 - **資料庫帳號分離**：建立資料表和執行系統使用不同帳號。執行系統的帳號無法修改或刪除稽核紀錄。
 
-完整的取捨與替代方案見[技術設計](openspec/changes/add-plm-core/design.md)。
+完整的取捨與替代方案見[技術設計](openspec/changes/archive/2026-12-30-add-plm-core/design.md)。
 
 ## DB ER Model
 
@@ -360,7 +360,7 @@ openspec/            需求規格、設計與工作清單
 - [`docs/er-model.md`](docs/er-model.md)：全部資料表的 ER Model
 - [`docs/architecture.html`](docs/architecture.html)：功能區塊、資料表、簽核流程與畫面規劃
 - [`docs/ui-demo.html`](docs/ui-demo.html)：可以操作的介面原型，資料皆為虛構
-- [`openspec/changes/add-plm-core/`](openspec/changes/add-plm-core/)：19 項功能的需求規格
+- [`openspec/specs/`](openspec/specs/)：19 項功能的需求規格
 
 ## 作者
 
