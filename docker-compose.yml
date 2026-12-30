@@ -22,6 +22,8 @@ services:
   backend:
     build: ./backend
     environment:
+      # 設為 demo 時，全新資料庫會建立示範帳號與資料
+      SPRING_PROFILES_ACTIVE: ${FREEPLM_PROFILE:-}
       FREEPLM_DB_URL: jdbc:postgresql://db:5432/freeplm
       FREEPLM_DB_OWNER_PASSWORD: ${FREEPLM_DB_OWNER_PASSWORD}
       FREEPLM_DB_APP_PASSWORD: ${FREEPLM_DB_APP_PASSWORD}
@@ -47,6 +49,28 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  # docker compose run --rm backup
+  backup: &backup
+    image: postgres:17-alpine
+    profiles: [tools]
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Asia/Taipei
+    # 增加硬碟時，掛載與 backend 相同的資料夾
+    volumes:
+      - file-data:/data/files
+      - ./scripts:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # docker compose run --rm restore <備份名稱>
+  restore:
+    <<: *backup
+    entrypoint: ["sh", "/scripts/restore.sh"]
 
 volumes:
   file-data:

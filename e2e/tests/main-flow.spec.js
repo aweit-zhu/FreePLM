@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { adminLogin, api, approve, button, editInForm, firstLogin, pick, select, submitForm } from './support.js'
+import { adminLogin, api, approve, button, createTeam, editInForm, pick, select, submitForm } from './support.js'
 
 /** 每次執行使用不同的代碼，因此可以在同一個環境重複執行。 */
 const RUN = Date.now().toString(36).toUpperCase()
@@ -19,9 +19,7 @@ const PEOPLE = {
 
 test('零件發行、量產、ECR、ECN 到結案', async ({ browser }) => {
   const admin = await adminLogin(browser, 'e2e-initial-admin')
-  const pages = {}
-  const ids = {}
-  let product, bulb, lamp, ecr, ecn, types
+  let pages, product, types, bulb, lamp, ecr, ecn
 
   /** 以 API 建立單據。 */
   const createForm = async (page, code, title) =>
@@ -36,27 +34,7 @@ test('零件發行、量產、ECR、ECN 到結案', async ({ browser }) => {
   const item = (page, label) => page.getByRole('region', { name: label, exact: true })
 
   await test.step('準備人員、產品與團隊', async () => {
-    const roles = await api(admin, 'GET', '/settings/roles')
-    for (const [key, [name, role]] of Object.entries(PEOPLE)) {
-      const username = `${key}-${RUN}`
-      const issued = await api(admin, 'POST', '/settings/users', {
-        username,
-        displayName: name + RUN,
-        roleIds: [roles.find((r) => r.code === role).id],
-      })
-      ids[key] = issued.user.id
-      pages[key] = await firstLogin(browser, username, issued.temporaryPassword)
-    }
-    product = (await api(pages.manager, 'POST', '/products', { code: `LAMP-${RUN}`, name: '檯燈', managerId: ids.manager })).product
-    const teamRoles = await api(pages.manager, 'GET', '/teams/PRODUCT/roles')
-    for (const [key, [, , role]] of Object.entries(PEOPLE)) {
-      if (role === 'PRODUCT_MANAGER') continue
-      await api(pages.manager, 'POST', `/teams/PRODUCT/${product.id}/members`, {
-        userId: ids[key],
-        teamRoleId: teamRoles.find((r) => r.code === role).id,
-      })
-    }
-    types = await api(pages.engineer, 'GET', '/form-types')
+    ;({ pages, product, types } = await createTeam(browser, admin, RUN, PEOPLE, '檯燈'))
   })
 
   await test.step('ECN 流程加入程式關卡', async () => {

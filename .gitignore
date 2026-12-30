@@ -16,6 +16,7 @@ playwright-report/
 
 # 執行資料
 /data/
+/backups/
 *.log
 
 # 編輯器與系統

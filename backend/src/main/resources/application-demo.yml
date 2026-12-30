@@ -1,0 +1,7 @@
+# 示範環境：全新資料庫啟動時建立示範帳號與資料。密碼公開在 README，不可用於正式系統
+freeplm:
+  demo:
+    # 示範用外部程式「成本試算」，只接受本機連線
+    program-port: ${DEMO_PROGRAM_PORT:8090}
+  program:
+    allowed-hosts: ${FREEPLM_PROGRAM_HOSTS:},127.0.0.1:${freeplm.demo.program-port}

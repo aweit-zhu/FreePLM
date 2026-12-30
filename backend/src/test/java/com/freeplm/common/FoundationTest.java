@@ -3,6 +3,7 @@ package com.freeplm.common;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.freeplm.IntegrationTest;
+import com.freeplm.access.DemoAccounts;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class FoundationTest extends IntegrationTest {
@@ -22,11 +24,20 @@ class FoundationTest extends IntegrationTest {
     NumberSequence sequence;
     @Autowired
     TransactionTemplate tx;
+    @Autowired
+    ApplicationContext context;
 
     @Test
     void connectsAsApplicationAccount() {
         assertThat(jdbc.sql("SELECT current_user").query(String.class).single()).isEqualTo("freeplm_app");
         assertThat(jdbc.sql("SHOW server_version").query(String.class).single()).startsWith("17");
+    }
+
+    /** 示範帳號的密碼是公開的，一般環境不可建立。 */
+    @Test
+    void demoDataIsNotLoadedByDefault() {
+        assertThat(context.getBeansOfType(DemoAccounts.class)).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM app_user WHERE username IN ('sysadmin', 'rd', 'lead')").query(Integer.class).single()).isZero();
     }
 
     @Test

@@ -15,11 +15,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 檔案儲存位置的設定。全新系統啟動時，以第一個核准的路徑建立預設位置。 */
 @Service
+@Order(0)
 class StorageLocationService implements ApplicationRunner {
 
     /** 位置無法使用時，totalBytes 與 usedBytes 為 null。 */

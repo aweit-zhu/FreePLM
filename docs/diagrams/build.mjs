@@ -187,23 +187,19 @@ function arrow(points, o = {}) {
 }
 
 const GREEN = { fill: '#e8f5e9', stroke: '#2e7d32' }
-const PLANNED = { fill: '#fff', stroke: '#7b8794', dashed: true }
 
 function architecture() {
-  const legend =
-    `<rect x="20" y="384" width="22" height="14" rx="3" fill="${GREEN.fill}" stroke="${GREEN.stroke}"/>` + text(50, 396, '已完成') +
-    `<rect x="116" y="384" width="22" height="14" rx="3" fill="#fff" stroke="${PLANNED.stroke}" stroke-dasharray="4 3"/>` + text(146, 396, '規劃中')
-  return svg(980, 420,
+  return svg(980, 380,
     '<rect x="410" y="20" width="250" height="340" rx="8" fill="#f5f7fa" stroke="#9aa5b1"/>' + text(535, 46, 'Spring Boot 後端', { anchor: 'middle', size: 14, weight: 700 }) +
     box(20, 64, 120, 70, ['瀏覽器', 'Vue 3 + Quasar'], GREEN) + box(220, 64, 130, 70, ['Nginx', '靜態檔案與轉送'], GREEN) +
     box(435, 64, 200, 70, ['登入與權限檢查', 'JWT Cookie、CSRF'], GREEN) + box(435, 170, 200, 70, ['功能模組', '依功能分開，共用交易'], GREEN) +
-    box(435, 276, 200, 70, ['背景工作', '外部呼叫、逾期提醒'], PLANNED) +
+    box(435, 276, 200, 70, ['背景工作', '外部呼叫、逾期提醒'], GREEN) +
     box(770, 170, 190, 70, ['PostgreSQL', '業務資料與稽核紀錄'], GREEN) + box(770, 64, 190, 70, ['檔案儲存位置', '圖面、規格書'], GREEN) +
     box(770, 276, 190, 70, ['外部程式', '例如 ERP'], GREEN) +
     arrow([[140, 99], [220, 99]]) + arrow([[350, 99], [435, 99]], { label: '/api', at: [382, 91] }) + arrow([[535, 134], [535, 170]]) +
     arrow([[635, 212], [770, 212]], { label: 'MyBatis', at: [715, 205] }) +
     arrow([[635, 190], [690, 190], [690, 99], [770, 99]]) +
-    arrow([[635, 311], [770, 311]], { dashed: true, both: true, label: '簽章呼叫、回呼', at: [715, 303] }) + legend)
+    arrow([[635, 311], [770, 311]], { dashed: true, both: true, label: '簽章呼叫、回呼', at: [715, 303] }))
 }
 
 function modules() {
@@ -213,13 +209,12 @@ function modules() {
     ['工程資料', ['產品與專案', '零件', 'BOM', '文件與圖面', '供應商', 'Excel 匯入匯出']],
     ['共用基礎', ['登入與權限', '稽核紀錄', '出庫入庫與版次', '全域搜尋', '通知', '儀表板']],
   ]
-  const done = new Set(['登入與權限', '稽核紀錄', '產品與專案', '零件', 'BOM', '出庫入庫與版次', '全域搜尋', '通知', '儀表板', 'Excel 匯入匯出', '文件與圖面', '供應商', '單據架構', '簽核引擎', '發行檢查', 'Item Change', 'BOM Apply', 'Document Change', 'ECR', 'ECN'])
   let s = ''
   layers.forEach(([name, items], i) => {
     const y = 20 + i * 104
     s += `<rect x="20" y="${y}" width="920" height="76" rx="8" fill="#f5f7fa" stroke="#9aa5b1"/>` + text(36, y + 43, name, { size: 15, weight: 700 })
     const w = (790 - (items.length - 1) * 12) / items.length
-    items.forEach((m, j) => (s += box(134 + j * (w + 12), y + 14, w, 48, [m], done.has(m) ? GREEN : PLANNED)))
+    items.forEach((m, j) => (s += box(134 + j * (w + 12), y + 14, w, 48, [m], GREEN)))
     if (i < layers.length - 1) s += arrow([[480, y + 76], [480, y + 104]])
   })
   return svg(960, 432, s)

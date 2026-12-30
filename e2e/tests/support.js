@@ -52,6 +52,33 @@ export async function adminLogin(browser, initialPassword) {
   return firstLogin(browser, 'admin', initialPassword)
 }
 
+/** 建立人員、產品與團隊，並登入每個帳號。people 為姓名、系統角色與團隊角色，必須包含產品經理 manager。 */
+export async function createTeam(browser, admin, run, people, productName) {
+  const pages = {}
+  const ids = {}
+  const roles = await api(admin, 'GET', '/settings/roles')
+  for (const [key, [name, role]] of Object.entries(people)) {
+    const username = `${key}-${run}`
+    const issued = await api(admin, 'POST', '/settings/users', {
+      username,
+      displayName: name + run,
+      roleIds: [roles.find((r) => r.code === role).id],
+    })
+    ids[key] = issued.user.id
+    pages[key] = await firstLogin(browser, username, issued.temporaryPassword)
+  }
+  const { product } = await api(pages.manager, 'POST', '/products', { code: `P-${run}`, name: productName, managerId: ids.manager })
+  const teamRoles = await api(pages.manager, 'GET', '/teams/PRODUCT/roles')
+  for (const [key, [, , role]] of Object.entries(people)) {
+    if (role === 'PRODUCT_MANAGER') continue
+    await api(pages.manager, 'POST', `/teams/PRODUCT/${product.id}/members`, {
+      userId: ids[key],
+      teamRoleId: teamRoles.find((r) => r.code === role).id,
+    })
+  }
+  return { pages, ids, product, types: await api(pages.engineer, 'GET', '/form-types') }
+}
+
 /** 在可搜尋的選單輸入文字並選取第一個符合的項目。 */
 export async function pick(page, scope, label, text) {
   const input = scope.getByLabel(label).last()
