@@ -36,7 +36,7 @@ export const toQuery = (s: SearchState) => ({
 })
 
 /** 舊版次開啟該版次的內容，其他開啟最新內容。 */
-export const linkTo = (hit: SearchHit): RouteLocationRaw => ({
+export const linkTo = (hit: Pick<SearchHit, 'type' | 'objectId' | 'revisionId' | 'latest'>): RouteLocationRaw => ({
   path: `${SEARCH_KINDS[hit.type].path}/${hit.objectId}`,
   query: hit.latest || !hit.revisionId ? {} : { revision: String(hit.revisionId) },
 })

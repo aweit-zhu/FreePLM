@@ -48,7 +48,9 @@ watch(
 </script>
 
 <template>
-  <page-header title="搜尋" caption="多個關鍵字以空白分開，必須全部符合。大小寫、全形半形與連字號不影響結果。" />
+  <page-header title="搜尋" caption="多個關鍵字以空白分開，必須全部符合。大小寫、全形半形與連字號不影響結果。">
+    <q-btn flat color="primary" icon="manage_search" label="進階搜尋" to="/search/advanced" />
+  </page-header>
   <q-card flat bordered>
     <div class="row q-col-gutter-sm q-pa-md items-center">
       <q-select

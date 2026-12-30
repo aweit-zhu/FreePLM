@@ -31,6 +31,69 @@ export interface SearchResult extends Page<SearchHit> {
   limited: boolean
 }
 
+export type SearchOperator =
+  | 'CONTAINS' | 'NOT_CONTAINS' | 'EQ' | 'NE' | 'GT' | 'GE' | 'LT' | 'LE' | 'OLDER' | 'WITHIN' | 'EMPTY' | 'NOT_EMPTY'
+export type SearchFieldType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHOICE' | 'REFERENCE'
+export type SearchReference = 'PERSON' | 'PART' | 'BOM' | 'DOCUMENT' | 'PRODUCT' | 'PROJECT' | 'FORM' | 'CATEGORY'
+
+/** 進階搜尋可以使用的欄位；key 以 a: 開頭的是自訂屬性。 */
+export interface SearchField {
+  key: string
+  label: string
+  type: SearchFieldType
+  reference: SearchReference | null
+  choices: { value: string; label: string }[] | null
+}
+
+export interface SearchOptions {
+  fields: SearchField[]
+  formTypes: { value: string; label: string }[]
+}
+
+/** columns 為編號與名稱以外另外顯示的欄位。 */
+export interface AdvancedQuery {
+  type: SearchKind
+  formTypeId: number | null
+  match: 'ALL' | 'ANY'
+  rules: { field: string; operator: SearchOperator; value: string | null }[]
+  includeOld: boolean
+  columns: string[]
+  sort: string | null
+  descending: boolean
+}
+
+export interface AdvancedRow {
+  id: number
+  revisionId: number | null
+  version: string | null
+  code: string
+  name: string
+  state: RevisionState | 'OBSOLETE' | null
+  latest: boolean
+  values: Record<string, string>
+}
+
+export interface SavedSearchSummary {
+  id: number
+  name: string
+  type: SearchKind
+  ownerName: string
+  mine: boolean
+  shared: boolean
+}
+
+/** labels 為各條件引用的資料名稱，順序與條件相同。 */
+export interface SavedSearch {
+  id: number
+  name: string
+  ownerName: string
+  mine: boolean
+  shared: boolean
+  version: number
+  query: AdvancedQuery
+  labels: (string | null)[]
+}
+
 export interface Me {
   id: number
   username: string

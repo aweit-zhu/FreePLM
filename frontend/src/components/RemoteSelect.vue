@@ -9,8 +9,10 @@ const model = defineModel<Option | Option[] | null>({ required: true })
 const options = ref<Option[]>([])
 let latest = 0
 let cancelPending: (() => void) | null = null
+let justSelected = false
 
 async function filter(keyword: string, update: (fn: () => void) => void, abort: () => void) {
+  if (justSelected) return abort()
   const request = ++latest
   cancelPending = abort
   // 不使用 q-select 的 input-debounce：選定後它仍會觸發搜尋並打開選單
@@ -31,7 +33,11 @@ async function filter(keyword: string, update: (fn: () => void) => void, abort: 
 
 /** 單選時選定後放棄進行中的搜尋，避免結果回來後又打開選單。 */
 function onSelect() {
-  if (props.multiple || !cancelPending) return
+  if (props.multiple) return
+  // 剛輸入就點選時，q-select 已排入的搜尋會在選定後才開始，也要放棄
+  justSelected = true
+  setTimeout(() => (justSelected = false))
+  if (!cancelPending) return
   latest++
   cancelPending()
   cancelPending = null

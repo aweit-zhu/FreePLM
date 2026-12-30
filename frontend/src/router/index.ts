@@ -46,6 +46,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           },
           { path: 'approvals', component: () => import('@/pages/approvals/InboxPage.vue'), meta: { title: '我的簽核' } },
           { path: 'search', component: () => import('@/pages/search/SearchPage.vue'), meta: { title: '搜尋' } },
+          { path: 'search/advanced', component: () => import('@/pages/search/AdvancedSearchPage.vue'), meta: { title: '進階搜尋' } },
           { path: 'parts', component: () => import('@/pages/parts/PartListPage.vue'), meta: { title: '零件' } },
           {
             path: 'parts/:id(\\d+)',

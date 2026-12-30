@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.freeplm.ApiClient.Response;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -59,6 +61,27 @@ class StructurePerformanceTest extends BomFixture {
                 .path("limited").asBoolean()).isTrue();
         measure("搜尋料號、名稱與規格", second, () -> admin.get("/api/search?q=perf%205v%20abc"));
         measure("搜尋沒有結果", second, () -> admin.get("/api/search?q=zzzzzz"));
+
+        // 進階搜尋直接查詢各資料表，條件複雜時也須在 2 秒內回應
+        assertThat(advanced("進階搜尋零件", "PART", "ALL", "updatedAt", rule("name", "NOT_CONTAINS", "zzzz"),
+                rule("category", "EQ", categoryId), rule("state", "EQ", "CURRENT"))).isGreaterThan(PARTS);
+        assertThat(advanced("進階搜尋使用螺絲的 BOM", "BOM", "ALL", "product", rule("component", "EQ", screw),
+                rule("state", "EQ", "CURRENT"))).isEqualTo(2_000);
+        advanced("進階搜尋任一符合", "PART", "ANY", "product", rule("specification", "CONTAINS", "5V"),
+                rule("product", "NOT_EMPTY", null), rule("checkedOutBy", "EQ", "ME"));
+    }
+
+    private static Map<String, Object> rule(String field, String operator, Object value) {
+        Map<String, Object> rule = new HashMap<>(Map.of("field", field, "operator", operator));
+        rule.put("value", value == null ? null : value.toString());
+        return rule;
+    }
+
+    @SafeVarargs
+    private int advanced(String what, String type, String match, String sort, Map<String, Object>... rules) {
+        return measure(what, () -> admin.post("/api/search/advanced?size=100", Map.of("type", type, "match", match, "rules", List.of(rules),
+                "includeOld", false, "descending", true, "sort", sort, "columns", List.of("product", "checkedOutBy", "state"))))
+                .body().path("total").asInt();
     }
 
     private Response expand(long partId, String query) {
