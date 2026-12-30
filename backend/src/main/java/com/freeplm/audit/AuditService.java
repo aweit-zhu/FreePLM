@@ -31,6 +31,13 @@ public class AuditService {
         mapper.insert(actorId, action, target, toJson(target.type(), before), toJson(target.type(), after), reason);
     }
 
+    /** 整批寫入同一種資料的建立紀錄。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordCreated(long actorId, AuditSubject type, Map<Target, Map<String, ?>> created) {
+        mapper.insertAll(actorId, AuditAction.CREATE, type, json.valueToTree(created.entrySet().stream()
+                .map(e -> Map.of("id", e.getKey().id(), "label", e.getKey().label(), "after", toJson(type, e.getValue()))).toList()));
+    }
+
     public void record(Long actorId, AuditAction action, Target target) {
         record(actorId, action, target, null, null, null);
     }

@@ -67,6 +67,9 @@ freeplm:
     poll-interval: 2s
     # 第一次重試前的等待時間，之後每次加倍
     retry-delay: 10s
+  adoption:
+    # BOM 採用確認的處理天數，超過時標示逾期並每天提醒
+    due-days: ${FREEPLM_ADOPTION_DUE_DAYS:3}
   part:
     # 名稱或規格的相似程度（0～1）達到此值時，視為相似零件
     similarity-threshold: 0.4

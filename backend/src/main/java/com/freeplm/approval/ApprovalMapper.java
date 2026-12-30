@@ -296,6 +296,24 @@ interface ApprovalMapper {
             """)
     List<ErrorRow> findErrors();
 
+    /** userId 為需要提醒的人：簽核人或目前的代理人。 */
+    record OverdueRow(long taskId, long userId, long formId, String formNumber, String title, String stepName, LocalDate dueDate) {
+    }
+
+    /** 超過處理期限的待簽任務。申請人不能代簽，因此不提醒。 */
+    @Select("""
+            SELECT t.id AS task_id, r.id AS user_id, f.id AS form_id, f.form_number, f.title, s.name AS step_name, """ + DUE + """
+             AS due_date
+            FROM approval_task t JOIN approval_step s ON s.id = t.step_id JOIN approval_instance i ON i.id = s.instance_id
+            JOIN form f ON f.id = i.form_id
+            CROSS JOIN LATERAL (SELECT t.assignee_id AS id UNION SELECT delegate_id FROM approval_delegation
+                WHERE delegator_id = t.assignee_id AND #{today} BETWEEN start_date AND end_date) r
+            JOIN app_user u ON u.id = r.id AND u.active
+            WHERE t.status = 'PENDING' AND r.id NOT IN (f.owner_id, i.applicant_id) AND #{today} > """ + DUE + """
+             ORDER BY t.id, r.id
+            """)
+    List<OverdueRow> findOverdue(@Param("today") LocalDate today);
+
     /** 尚未完成的簽核任務，包含還沒輪到的關卡。 */
     @Select("""
             <script>

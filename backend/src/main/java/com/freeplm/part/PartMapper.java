@@ -29,7 +29,11 @@ interface PartMapper {
 
     /** 版次狀態；已發行再依日期分為待生效、現行與已被取代。 */
     enum RevisionState {
-        DRAFT, IN_REVIEW, PENDING, CURRENT, SUPERSEDED
+        DRAFT, IN_REVIEW, PENDING, CURRENT, SUPERSEDED;
+
+        boolean released() {
+            return this != DRAFT && this != IN_REVIEW;
+        }
     }
 
     record Part(long id, String partNumber, long categoryId, String categoryCode, String categoryName, long uomId,
@@ -42,13 +46,19 @@ interface PartMapper {
             Instant updatedAt, String updatedByName, Long releasedFormId, String releasedFormNumber) {
 
         boolean released() {
-            return state != RevisionState.DRAFT && state != RevisionState.IN_REVIEW;
+            return state.released();
         }
 
         /** 發行後只以大版次表示。 */
         public String label() {
             return released() ? rev : rev + "." + iterationNo;
         }
+    }
+
+    record NewPart(long id, String partNumber) {
+    }
+
+    record NewRevision(long id, long partId) {
     }
 
     record ProductRef(long id, String code, String name) {
@@ -218,6 +228,17 @@ interface PartMapper {
     @Select("SELECT EXISTS (SELECT 1 FROM part WHERE part_number = #{partNumber})")
     boolean partNumberExists(@Param("partNumber") String partNumber);
 
+    @Select("""
+            <script>
+            SELECT part_number FROM part WHERE part_number IN
+            <foreach collection="numbers" item="n" open="(" separator="," close=")">#{n}</foreach>
+            </script>
+            """)
+    List<String> findExistingNumbers(@Param("numbers") Collection<String> numbers);
+
+    @Select("SELECT id, code, name FROM product ORDER BY code")
+    List<ProductRef> findAllProducts();
+
     // ---- 異動 ----
 
     @Select(affectData = true, value = """
@@ -268,6 +289,31 @@ interface PartMapper {
 
     @Delete("DELETE FROM part_product WHERE part_id = #{partId}")
     void deleteProducts(@Param("partId") long partId);
+
+    /** 整批建立。rows 的每一項包含 number、categoryId、uomId 與 scope。 */
+    @Select(affectData = true, value = """
+            INSERT INTO part (part_number, category_id, uom_id, scope, created_by, updated_by)
+            SELECT x.number, x."categoryId", x."uomId", x.scope, #{actorId}, #{actorId}
+            FROM jsonb_to_recordset(#{rows}) AS x(number text, "categoryId" bigint, "uomId" bigint, scope text)
+            RETURNING id, part_number
+            """)
+    List<NewPart> insertParts(@Param("rows") JsonNode rows, @Param("actorId") long actorId);
+
+    /** rows 的每一項包含 partId、name、specification、source 與 attributes。id 為版次，partId 為零件。 */
+    @Select(affectData = true, value = """
+            INSERT INTO part_revision (part_id, rev, rev_seq, name, specification, source, attributes, created_by, updated_by)
+            SELECT x."partId", 'A', 1, x.name, x.specification, x.source, x.attributes, #{actorId}, #{actorId}
+            FROM jsonb_to_recordset(#{rows}) AS x("partId" bigint, name text, specification text, source text, attributes jsonb)
+            RETURNING id, part_id
+            """)
+    List<NewRevision> insertFirstRevisions(@Param("rows") JsonNode rows, @Param("actorId") long actorId);
+
+    /** rows 的每一項包含 partId 與 productId。 */
+    @Insert("""
+            INSERT INTO part_product (part_id, product_id) SELECT x."partId", x."productId"
+            FROM jsonb_to_recordset(#{rows}) AS x("partId" bigint, "productId" bigint)
+            """)
+    void insertProducts(@Param("rows") JsonNode rows);
 
     /** 產品不存在時不會新增。 */
     @Insert("INSERT INTO part_product (part_id, product_id) SELECT #{partId}, id FROM product WHERE id = #{productId}")

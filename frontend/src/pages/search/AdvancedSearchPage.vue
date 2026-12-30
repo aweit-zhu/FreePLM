@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { AdvancedRow, Page, SavedSearch, SavedSearchSummary, SearchKind, SearchOptions } from '@/api/types'
+import ExportButton from '@/components/ExportButton.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StateBadge from '@/pages/parts/StateBadge.vue'
 import { fieldErrors } from '@/utils/form'
@@ -334,7 +335,15 @@ onMounted(loadList)
   </q-card>
 
   <q-card v-if="ran" flat bordered>
-    <div class="q-px-md q-pt-md text-grey-8" role="status">找到 {{ pagination.rowsNumber }} 筆{{ SEARCH_KINDS[ran.draft.type].label }}</div>
+    <div class="row items-center q-px-md q-pt-md">
+      <div class="col text-grey-8" role="status">找到 {{ pagination.rowsNumber }} 筆{{ SEARCH_KINDS[ran.draft.type].label }}</div>
+      <export-button
+        path="/search/advanced/export"
+        :body="toRequest(ran.draft)"
+        :name="`${SEARCH_KINDS[ran.draft.type].label}搜尋結果`"
+        :disable="!rows.length"
+      />
+    </div>
     <q-table
       v-model:pagination="pagination"
       flat

@@ -34,6 +34,15 @@ interface AuditMapper {
             @Param("t") AuditService.Target target, @Param("before") JsonNode before, @Param("after") JsonNode after,
             @Param("reason") String reason);
 
+    /** rows 的每一項包含 id、label 與 after。 */
+    @Insert("""
+            INSERT INTO audit_log (actor_id, action, subject_type, subject_id, subject_label, after_data)
+            SELECT #{actorId}, #{action}, #{type}, x.id, x.label, x.after
+            FROM jsonb_to_recordset(#{rows}) AS x(id bigint, label text, after jsonb)
+            """)
+    void insertAll(@Param("actorId") long actorId, @Param("action") AuditAction action, @Param("type") AuditSubject type,
+            @Param("rows") JsonNode rows);
+
     @Select("<script>SELECT count(*) FROM audit_log a LEFT JOIN app_user u ON u.id = a.actor_id " + FILTER + "</script>")
     long count(@Param("f") AuditFilter filter);
 

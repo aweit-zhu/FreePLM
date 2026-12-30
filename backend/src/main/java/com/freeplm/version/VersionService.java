@@ -9,6 +9,8 @@ import com.freeplm.common.ApiException;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.common.Texts;
 import com.freeplm.lifecycle.EditScopePolicy;
+import com.freeplm.notification.NotificationService;
+import com.freeplm.notification.NotificationType;
 import com.freeplm.search.SearchIndex;
 import com.freeplm.search.SearchKind;
 import com.freeplm.version.VersionMapper.Checkout;
@@ -28,6 +30,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /** 出庫、入庫與小版本。編輯只改工作副本，入庫時才檢查並寫入正式表，因此其他人只看得到已入庫的內容。 */
 @Service
@@ -68,14 +72,16 @@ public class VersionService {
     private final EditScopePolicy policy;
     private final AuditService audit;
     private final SearchIndex search;
+    private final NotificationService notifications;
 
     VersionService(VersionMapper mapper, List<VersionedData> data, EditScopePolicy policy, AuditService audit,
-            SearchIndex search) {
+            SearchIndex search, NotificationService notifications) {
         this.mapper = mapper;
         this.data = data.stream().collect(Collectors.toMap(VersionedData::kind, Function.identity()));
         this.policy = policy;
         this.audit = audit;
         this.search = search;
+        this.notifications = notifications;
     }
 
     // ---- 出庫 ----
@@ -159,7 +165,7 @@ public class VersionService {
         record(kind, head, AuditAction.CHECKOUT_CANCELLED, null, Map.of("version", head.label()), null, me);
     }
 
-    /** 放棄他人未入庫的修改。通知原出庫者於通知功能完成後加入。 */
+    /** 放棄他人未入庫的修改，並通知原出庫者。 */
     @Transactional
     public void forceCancel(VersionKind kind, long revisionId, String reason, CurrentUser me) {
         Head head = require(kind, revisionId, true);
@@ -170,6 +176,10 @@ public class VersionService {
         mapper.deleteCheckout(c.id());
         record(kind, head, AuditAction.CHECKOUT_FORCE_CANCELLED, Map.of("checkedOutBy", c.userName()),
                 Map.of("version", head.label()), reason.strip(), me);
+        if (c.userId() != me.id()) {
+            notifications.send(List.of(c.userId()), NotificationType.CHECKOUT_CANCELLED, kind.name(), head.subjectId(),
+                    me.displayName() + " 取消了你對 " + head.number() + " 的出庫，未入庫的修改沒有保留。原因：" + reason.strip());
+        }
     }
 
     /** 刪除整筆資料前檢查：他人出庫中不可刪除。 */
@@ -189,6 +199,14 @@ public class VersionService {
         Head head = require(kind, revisionId, false);
         mapper.insertIteration(kind, revisionId, head.iterationNo(), data.get(kind).read(revisionId), note, actorId);
         search.refresh(SearchKind.valueOf(kind.name()), head.subjectId());
+    }
+
+    /** 整批建立的 A 版，contents 以版次 id 為鍵。搜尋索引由呼叫者更新。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordFirst(VersionKind kind, Map<Long, JsonNode> contents, String note, long actorId) {
+        ArrayNode rows = JsonNodeFactory.instance.arrayNode();
+        contents.forEach((id, content) -> rows.addObject().put("revisionId", id).set("content", content));
+        mapper.insertFirstIterations(kind, rows, note, actorId);
     }
 
     @Transactional(readOnly = true)

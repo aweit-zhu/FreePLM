@@ -8,6 +8,7 @@ import com.freeplm.audit.AuditService;
 import com.freeplm.common.ApiException;
 import com.freeplm.common.ApiException.FieldError;
 import com.freeplm.common.BusinessDate;
+import com.freeplm.dashboard.WorkSource;
 import com.freeplm.common.NumberSequence;
 import com.freeplm.common.OptimisticLock;
 import com.freeplm.common.PageQuery;
@@ -24,6 +25,8 @@ import com.freeplm.form.FormMapper.PersonRow;
 import com.freeplm.form.FormTypeMapper.TypeRow;
 import com.freeplm.lifecycle.TeamService;
 import com.freeplm.lifecycle.TeamSubject;
+import com.freeplm.notification.NotificationService;
+import com.freeplm.notification.NotificationType;
 import com.freeplm.search.SearchIndex;
 import com.freeplm.search.SearchKind;
 import com.freeplm.storage.StoredFiles;
@@ -46,7 +49,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** 所有單據共用的建立、編輯、取消、移交、附件與留言。 */
 @Service
-class FormService implements UnfinishedWorkProvider, FormDrafts {
+class FormService implements UnfinishedWorkProvider, FormDrafts, WorkSource {
 
     /** 不含屬性原始內容。 */
     record FormSummary(long id, String formNumber, long typeId, String typeCode, String typeName, String title,
@@ -89,10 +92,11 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
     private final NumberSequence numbers;
     private final AuditService audit;
     private final SearchIndex search;
+    private final NotificationService notifications;
 
     FormService(FormMapper mapper, FormTypeService types, FormAttributes attributes, FormContents contents,
             FormLifecycle lifecycle, TeamService teams, PermissionHolders holders, FormApprovals approvals, StoredFiles files,
-            NumberSequence numbers, AuditService audit, SearchIndex search) {
+            NumberSequence numbers, AuditService audit, SearchIndex search, NotificationService notifications) {
         this.mapper = mapper;
         this.types = types;
         this.attributes = attributes;
@@ -105,6 +109,7 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
         this.numbers = numbers;
         this.audit = audit;
         this.search = search;
+        this.notifications = notifications;
     }
 
     // ---- 查詢 ----
@@ -315,6 +320,14 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
                 .map(f -> new UnfinishedWork("進行中單據", f.formNumber() + " " + f.title() + "（" + f.stateLabel() + "）")).toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<WorkItem> findWork(long userId, LocalDate today) {
+        FormFilter mine = new FormFilter(null, null, null, null, userId, null, null, null, null, null, null, null, null, null, true);
+        return mapper.find(mine, today, Integer.MAX_VALUE, 0).stream().map(f -> new WorkItem(Kind.FORM, "FORM", f.id(), f.formNumber(),
+                f.title(), f.stateLabel(), null, false, f.createdAt())).toList();
+    }
+
     // ---- 附件與留言 ----
 
     /** fieldKey 為附件屬性的代碼，省略時為一般附件。 */
@@ -370,8 +383,11 @@ class FormService implements UnfinishedWorkProvider, FormDrafts {
     /** 留言不影響單據狀態，任何狀態都可以留言。 */
     @Transactional
     public List<Comment> comment(long id, String body, CurrentUser me) {
-        require(id);
-        mapper.insertComment(id, me.id(), body.strip());
+        FormRow form = require(id);
+        String text = body.strip();
+        mapper.insertComment(id, me.id(), text);
+        notifications.send(mapper.findCommentRecipients(id, me.id()), NotificationType.FORM_COMMENTED, "FORM", id,
+                me.displayName() + " 在 " + form.formNumber() + " 留言：" + (text.length() > 100 ? text.substring(0, 100) + "…" : text));
         return mapper.findComments(id);
     }
 

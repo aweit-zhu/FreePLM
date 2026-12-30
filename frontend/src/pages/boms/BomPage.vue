@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import AuditHistory from '@/components/AuditHistory.vue'
 import CheckoutBar from '@/components/CheckoutBar.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import IterationPanel from '@/components/IterationPanel.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import MessagePage from '@/pages/MessagePage.vue'
@@ -17,6 +18,7 @@ import { useBom } from './work'
 const props = defineProps<{ id: number; openRevision?: number }>()
 const { detail, missing, warnings, loaded, autosave, load } = useBom(() => props.id)
 const tab = ref('lines')
+const importing = ref(false)
 const { errors, label: saveLabel } = autosave
 
 const revision = computed(() => detail.value?.revisions.find((r) => r.id === detail.value?.revisionId))
@@ -28,6 +30,12 @@ const revisionOptions = computed(() =>
 /** 切換到其他版次前先儲存修改。 */
 async function show(revisionId: number) {
   if (await autosave.flush()) await load(revisionId)
+  else notifyError(new Error('還有內容未儲存，請先修正畫面上標示的欄位'))
+}
+
+/** 先儲存畫面上的修改，差異才會是與最新內容的比對。 */
+async function openImport() {
+  if (await autosave.flush()) importing.value = true
   else notifyError(new Error('還有內容未儲存，請先修正畫面上標示的欄位'))
 }
 
@@ -85,6 +93,8 @@ onMounted(() => load(props.openRevision))
               {{ detail.bom.obsoleteFrom }} 停用
               <router-link v-if="detail.bom.obsoleteFormId" :to="`/forms/${detail.bom.obsoleteFormId}`">{{ detail.bom.obsoleteFormNumber }}</router-link>
             </span>
+            <q-space />
+            <q-btn v-if="detail.checkout.mine && isLatest" outline color="primary" icon="upload_file" label="匯入明細" @click="openImport" />
           </div>
           <bom-editor
             v-if="detail.checkout.mine && isLatest"
@@ -110,5 +120,6 @@ onMounted(() => load(props.openRevision))
         <q-tab-panel name="history"><audit-history :key="loaded" subject-type="BOM" :subject-id="id" /></q-tab-panel>
       </q-tab-panels>
     </q-card>
+    <import-dialog v-if="importing" kind="BOM" :path="`/boms/${id}/import`" @close="importing = false" @done="load()" />
   </template>
 </template>

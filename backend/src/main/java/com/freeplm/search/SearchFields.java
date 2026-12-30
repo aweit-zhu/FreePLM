@@ -36,6 +36,10 @@ class SearchFields {
 
     private final AdvancedMapper mapper;
 
+    static String stateLabel(String state) {
+        return STATES.stream().filter(s -> s.value().equals(state)).map(Choice::label).findFirst().orElse(state);
+    }
+
     SearchFields(AdvancedMapper mapper) {
         this.mapper = mapper;
     }

@@ -232,6 +232,13 @@ class PartVersionData implements VersionedData {
                 mapper.findProducts(p.id()).stream().map(ProductRef::code).toList());
     }
 
+    /** 匯入的零件，內容與 {@link #snapshot(Part)} 相同。 */
+    Map<String, Object> snapshot(String partNumber, PartData d, String category, String uom, List<String> products) {
+        return Map.of("scope", SCOPE_LABELS.get(d.scope()), "products", products, "partNumber", partNumber, "category", category,
+                "uom", uom, "name", d.name(), "specification", d.specification(), "source", SOURCE_LABELS.get(d.source()),
+                "attributes", attributes.describe(AttributeTarget.PART, d.attributes()));
+    }
+
     Map<String, Object> snapshot(Part p) {
         Revision r = mapper.findRevisions(p.id(), BusinessDate.today()).get(0);
         Map<String, Object> values = new HashMap<>(scopeSnapshot(p));

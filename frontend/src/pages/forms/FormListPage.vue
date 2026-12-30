@@ -3,7 +3,7 @@ import type { QTableColumn } from 'quasar'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import type { FormRow, FormType, Option, Page } from '@/api/types'
+import type { FormRow, FormType, Option, Page, SubjectDetail } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
 import { CHANGE_TYPES } from '@/pages/changes/changes'
@@ -37,6 +37,14 @@ const pagination = ref({ page: 1, rowsPerPage: 20, rowsNumber: 0 })
 /** 類型存在網址，可以直接分享某一種單據的清單。 */
 const typeId = computed(() => Number(route.query.type) || null)
 const type = computed(() => types.value.find((t) => t.id === typeId.value))
+/** 由首頁統計開啟時，以負責或影響產品（專案）的單據篩選，條件與統計相同。 */
+const related = computed(() => {
+  const product = Number(route.query.relatedProduct) || undefined
+  const project = Number(route.query.relatedProject) || undefined
+  return { product, project }
+})
+const relatedLabel = ref('')
+
 /** 選定類型時以該類型的狀態篩選，否則以共用的分類篩選。 */
 const stateOptions = computed(() =>
   type.value
@@ -82,6 +90,8 @@ async function load(page = 1, size = pagination.value.rowsPerPage) {
       productId: product.value?.value,
       projectId: project.value?.value,
       affectedProductId: affectedProduct.value?.value,
+      relatedProductId: related.value.product,
+      relatedProjectId: related.value.project,
       item: filter.item,
       urgency: filter.urgency,
       effectiveFrom: filter.effectiveFrom || undefined,
@@ -99,7 +109,14 @@ async function load(page = 1, size = pagination.value.rowsPerPage) {
   }
 }
 
-const selectType = (id: number | null) => router.replace({ query: id ? { type: id } : {} })
+const selectType = (id: number | null) =>
+  router.replace({
+    query: { type: id ?? undefined, relatedProduct: related.value.product, relatedProject: related.value.project },
+  })
+async function clearRelated() {
+  await router.replace({ query: { type: typeId.value ?? undefined } })
+  void load()
+}
 watch(typeId, () => {
   if (route.path !== '/forms') return
   filter.state = null
@@ -129,6 +146,14 @@ onMounted(async () => {
     types.value = await api.get<FormType[]>('/form-types')
     // 其他頁面可以直接開啟指定類型的新增畫面
     creating.value = !!route.query.create && !!type.value?.canCreate
+    if (type.value && typeof route.query.state === 'string') filter.state = route.query.state
+    const { product: productId, project: projectId } = related.value
+    if (productId || projectId) {
+      const path = productId ? `/products/${productId}` : `/projects/${projectId}`
+      const found = await api.get<SubjectDetail>(path)
+      const subject = (found.product ?? found.project)!
+      relatedLabel.value = `${productId ? '產品' : '專案'} ${subject.code} ${subject.name}`
+    }
   } catch (e) {
     notifyError(e)
   }
@@ -253,6 +278,11 @@ onMounted(async () => {
           @update:model-value="load()"
         />
       </template>
+    </div>
+    <div v-if="related.product || related.project" class="q-px-md q-pb-sm">
+      <q-chip removable color="blue-1" text-color="primary" remove-aria-label="取消這個條件" @remove="clearRelated">
+        {{ relatedLabel }}：由它負責或受影響的單據
+      </q-chip>
     </div>
     <q-table
       v-model:pagination="pagination"

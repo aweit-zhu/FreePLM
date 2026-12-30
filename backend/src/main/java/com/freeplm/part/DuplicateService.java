@@ -4,6 +4,8 @@ import com.freeplm.access.CurrentUser;
 import com.freeplm.common.ApiException;
 import com.freeplm.common.ApiException.FieldError;
 import com.freeplm.common.BusinessDate;
+import com.freeplm.part.DuplicateMapper.ImportMatch;
+import com.freeplm.part.DuplicateMapper.ImportRow;
 import com.freeplm.part.DuplicateMapper.Match;
 import com.freeplm.part.DuplicateMapper.MatchKind;
 import com.freeplm.part.DuplicateMapper.PendingWaiver;
@@ -19,6 +21,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 一料多號檢查。完全相同時阻擋，除非已放行；相似時列出，並須在送簽前填寫理由。
@@ -42,9 +46,12 @@ public class DuplicateService {
 
     private final DuplicateMapper mapper;
     private final double threshold;
+    private final JsonMapper json;
 
-    DuplicateService(DuplicateMapper mapper, @Value("${freeplm.part.similarity-threshold}") double threshold) {
+    DuplicateService(DuplicateMapper mapper, @Value("${freeplm.part.similarity-threshold}") double threshold,
+            JsonMapper json) {
         this.mapper = mapper;
+        this.json = json;
         this.threshold = threshold;
     }
 
@@ -52,6 +59,21 @@ public class DuplicateService {
     List<Match> find(Content c) {
         return mapper.findMatches(c.partId(), c.categoryId(), c.name(), c.specification(), threshold,
                 BusinessDate.today(), LIMIT);
+    }
+
+    /** 匯入檔各列與既有零件及檔案內其他列的比對。已放行的零件仍須由畫面建立。 */
+    List<ImportMatch> findForImport(List<ImportRow> rows, boolean similar) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        JsonNode input = json.valueToTree(rows);
+        List<ImportMatch> matches = new ArrayList<>(mapper.findImportMatches(input, BusinessDate.today()));
+        if (similar) {
+            Set<Integer> exact = matches.stream().map(ImportMatch::row).collect(Collectors.toSet());
+            SimilarParts parts = new SimilarParts(mapper.findPartTrigrams(BusinessDate.today()), threshold);
+            mapper.findRowTrigrams(input).stream().filter(r -> !exact.contains(r.row())).forEach(r -> matches.addAll(parts.find(r)));
+        }
+        return matches;
     }
 
     /**

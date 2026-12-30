@@ -163,7 +163,7 @@ public class BomService {
     }
 
     /** 明細的自訂屬性以子零件對應原本的內容，因此調整項次時會保留。 */
-    private BomData merge(BomInput input, BomData current, List<FieldError> errors) {
+    BomData merge(BomInput input, BomData current, List<FieldError> errors) {
         JsonNode bomAttributes = attributes.merge(AttributeTarget.BOM, null,
                 List.of(new AttributeChange("", input.attributes(), current.attributes())), errors).get(0);
         Map<Long, JsonNode> previous = current.lines().stream()

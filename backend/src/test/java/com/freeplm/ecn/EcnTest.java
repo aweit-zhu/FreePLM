@@ -7,11 +7,13 @@ import com.freeplm.ApiClient.Response;
 import com.freeplm.change.ChangeFixture;
 import java.time.LocalDate;
 import java.util.HashMap;
+import com.freeplm.notification.ReminderJob;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /** ECN 的來源 ECR、受影響項目、執行項目與結案。申請人為 engineer，簽核依序為研發主管、品保與文管代表。 */
@@ -386,5 +388,54 @@ class EcnTest extends ChangeFixture {
         int version = jdbc.sql("SELECT version FROM app_user WHERE id = ?").param(userId(maker)).query(Integer.class).single();
         assertThat(admin.post("/api/settings/users/" + userId(maker) + "/deactivate", Map.of("version", version)).body().toString())
                 .doesNotContain("執行項目");
+    }
+
+    // ---- 通知 ----
+
+    @Autowired
+    ReminderJob reminders;
+
+    private List<String> received(ApiClient user, String type) {
+        return jdbc.sql("SELECT message FROM notification WHERE recipient_id = ? AND type = ? ORDER BY id").params(userId(user), type)
+                .query(String.class).list();
+    }
+
+    @Test
+    void assigneesAreNotifiedWhenWorkCanStart() {
+        long ecn = from(ecr());
+        add(ecn, "PART", createPart(name()), "RELEASE");
+        ok(engineer.post("/api/ecns/" + ecn + "/tasks", task(maker, "更新作業指導書")));
+        ok(engineer.post("/api/ecns/" + ecn + "/tasks", task(maker, "調整治具")));
+        ok(engineer.post("/api/ecns/" + ecn + "/tasks", task(engineer, "自己的項目")));
+        assertThat(received(maker, "TASK_ASSIGNED")).as("發行前還不需要執行").isEmpty();
+        release(ecn);
+        assertThat(received(maker, "TASK_ASSIGNED")).singleElement().asString().contains("更新作業指導書", "調整治具");
+        assertThat(received(engineer, "TASK_ASSIGNED")).as("申請人自行安排的項目").isEmpty();
+
+        // 發行後新增與改派立即通知，只改內容時不通知
+        long task = task(ecn, qa);
+        assertThat(received(qa, "TASK_ASSIGNED")).hasSize(1);
+        assertThat(engineer.put("/api/ecns/" + ecn + "/tasks/" + task, task(qa, "改內容")).status()).isEqualTo(200);
+        assertThat(received(qa, "TASK_ASSIGNED")).hasSize(1);
+        assertThat(engineer.put("/api/ecns/" + ecn + "/tasks/" + task, task(rd1, "改內容")).status()).isEqualTo(200);
+        assertThat(received(rd1, "TASK_ASSIGNED")).singleElement().asString().contains("改內容");
+    }
+
+    @Test
+    void overdueTasksAreRemindedOnlyAfterRelease() {
+        long ecn = from(ecr());
+        add(ecn, "PART", createPart(name()), "RELEASE");
+        long task = task(ecn, maker);
+        jdbc.sql("UPDATE ecn_task SET due_date = ? WHERE id = ?").params(today().minusDays(1), task).update();
+        reminders.run();
+        assertThat(received(maker, "WORK_OVERDUE")).as("尚未發行").isEmpty();
+        release(ecn);
+        reminders.run();
+        reminders.run();
+        assertThat(received(maker, "WORK_OVERDUE")).singleElement().asString().contains("更新作業指導書");
+        ok(complete(maker, ecn, task));
+        jdbc.sql("UPDATE notification SET dedup_key = NULL WHERE recipient_id = ?").param(userId(maker)).update();
+        reminders.run();
+        assertThat(received(maker, "WORK_OVERDUE")).as("完成後不再提醒").hasSize(1);
     }
 }

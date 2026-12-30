@@ -58,6 +58,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             }),
             meta: { title: '零件' },
           },
+          { path: 'notifications', component: () => import('@/pages/notifications/NotificationPage.vue'), meta: { title: '通知' } },
           { path: 'suppliers', component: () => import('@/pages/suppliers/CompanyListPage.vue'), meta: { title: '廠商' } },
           {
             path: 'suppliers/:id(\\d+)',

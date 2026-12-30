@@ -7,6 +7,8 @@ import com.freeplm.common.Decimals;
 import com.freeplm.common.PageQuery;
 import com.freeplm.common.PageResult;
 import com.freeplm.common.Texts;
+import com.freeplm.excel.ExcelWriter;
+import com.freeplm.excel.ExcelWriter.Heading;
 import com.freeplm.search.AdvancedMapper.Row;
 import com.freeplm.search.AdvancedMapper.Statement;
 import com.freeplm.search.AdvancedQuery.Match;
@@ -15,6 +17,8 @@ import com.freeplm.search.AdvancedQuery.Rule;
 import com.freeplm.search.SearchField.Choice;
 import com.freeplm.search.SearchField.Reference;
 import com.freeplm.search.SearchField.Type;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -61,12 +65,51 @@ class AdvancedSearchService {
     @Transactional(readOnly = true)
     public PageResult<Found> search(AdvancedQuery query, PageQuery page, long userId) {
         Map<String, SearchField> known = known(query);
-        // 顯示欄位可能已被移除，不影響查到的資料，因此略過
-        List<SearchField> columns = query.columns().stream().distinct().map(known::get).filter(Objects::nonNull).toList();
+        List<SearchField> columns = columns(query, known);
         Statement statement = build(query, known, columns, userId);
-        List<Row> rows = mapper.find(statement, page.size(), page.offset());
-        return PageResult.of(rows.stream().map(r -> new Found(r.id(), r.revisionId(), r.version(), r.code(), r.name(), r.state(),
-                r.latest(), values(columns, r.values()))).toList(), mapper.count(statement), page);
+        return PageResult.of(find(statement, columns, page.size(), page.offset()), mapper.count(statement), page);
+    }
+
+    /** 符合條件的全部資料，欄位與順序和畫面相同。 */
+    @Transactional(readOnly = true)
+    public void export(AdvancedQuery query, long userId, HttpServletResponse response) throws IOException {
+        Map<String, SearchField> known = known(query);
+        boolean versioned = query.type() == SearchKind.PART || query.type() == SearchKind.BOM || query.type() == SearchKind.DOCUMENT;
+        // 有版次的資料已經有狀態欄
+        List<SearchField> columns = columns(query, known).stream().filter(c -> !versioned || !c.key().equals("state")).toList();
+        Statement statement = build(query, known, columns, userId);
+        ExcelWriter.requireExportable(mapper.count(statement));
+        List<Found> found = find(statement, columns, ExcelWriter.MAX_ROWS, 0);
+
+        List<Heading> headings = new ArrayList<>(List.of(new Heading(known.get("code").label(), 20), new Heading(known.get("name").label(), 34)));
+        if (versioned) {
+            headings.addAll(List.of(new Heading("版次", 8), new Heading("狀態", 12)));
+        }
+        columns.forEach(c -> headings.add(new Heading(c.label().replace("（含下層）", ""), c.type() == Type.TEXT ? 30 : 16)));
+        List<List<Object>> rows = found.stream().map(f -> {
+            List<Object> row = new ArrayList<>(List.of(f.code(), f.name()));
+            if (versioned) {
+                row.add(f.version());
+                row.add(f.state() == null ? null : SearchFields.stateLabel(f.state()));
+            }
+            columns.forEach(c -> {
+                String text = f.values().get(c.key());
+                Object number = c.type() == Type.NUMBER && text != null ? Decimals.parse(text) : null;
+                row.add(number == null ? text : number);
+            });
+            return row;
+        }).toList();
+        ExcelWriter.export(query.type().label() + "搜尋結果", List.of("共 " + rows.size() + " 筆"), headings, rows, response);
+    }
+
+    /** 顯示欄位可能已被移除，不影響查到的資料，因此略過。 */
+    private static List<SearchField> columns(AdvancedQuery query, Map<String, SearchField> known) {
+        return query.columns().stream().distinct().map(known::get).filter(Objects::nonNull).toList();
+    }
+
+    private List<Found> find(Statement statement, List<SearchField> columns, int limit, int offset) {
+        return mapper.find(statement, limit, offset).stream().map(r -> new Found(r.id(), r.revisionId(), r.version(), r.code(),
+                r.name(), r.state(), r.latest(), values(columns, r.values()))).toList();
     }
 
     /** 儲存前檢查條件是否可以執行。 */

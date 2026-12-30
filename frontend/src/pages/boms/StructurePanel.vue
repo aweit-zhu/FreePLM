@@ -3,6 +3,7 @@ import type { QTableColumn } from 'quasar'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { StructureRow } from '@/api/types'
+import ExportButton from '@/components/ExportButton.vue'
 import { formatQuantity } from '@/components/versions'
 import { notifyError } from '@/utils/notify'
 import { type StructureNode, toNodes, visibleNodes } from './structure'
@@ -27,16 +28,15 @@ const columns: QTableColumn<StructureNode>[] = [
   { name: 'substitutes', label: '替代料', field: 'substitutes', align: 'left' },
 ]
 
+const conditions = computed(() => (mode.value === 'working' ? { working: true } : { date: date.value }))
+
 let latest = 0
 async function load() {
   if (mode.value === 'date' && !date.value) return
   const request = ++latest
   loading.value = true
   try {
-    const rows = await api.get<StructureRow[]>(
-      `/parts/${props.partId}/structure`,
-      mode.value === 'working' ? { working: true } : { date: date.value },
-    )
+    const rows = await api.get<StructureRow[]>(`/parts/${props.partId}/structure`, conditions.value)
     if (request !== latest) return
     nodes.value = toNodes(rows)
     // 大型結構先只展開前兩階
@@ -82,6 +82,13 @@ watch([mode, date], load, { immediate: true })
     <div class="col-auto">
       <q-btn flat dense color="primary" label="全部展開" @click="setAll(true)" />
       <q-btn flat dense color="primary" label="全部收合" class="q-ml-sm" @click="setAll(false)" />
+      <export-button
+        class="q-ml-sm"
+        :path="`/parts/${partId}/structure/export`"
+        :query="conditions"
+        :name="`${nodes[0]?.partNumber ?? ''} 多階 BOM`"
+        :disable="!nodes.length || (mode === 'date' && !date)"
+      />
     </div>
   </div>
   <q-table

@@ -23,10 +23,12 @@ class EcnExtension implements FormExtension {
 
     private final EcnMapper mapper;
     private final ObjectProvider<EcrLinks> links;
+    private final ObjectProvider<EcnService> service;
 
-    EcnExtension(EcnMapper mapper, ObjectProvider<EcrLinks> links) {
+    EcnExtension(EcnMapper mapper, ObjectProvider<EcrLinks> links, ObjectProvider<EcnService> service) {
         this.mapper = mapper;
         this.links = links;
+        this.service = service;
     }
 
     @Override
@@ -52,7 +54,9 @@ class EcnExtension implements FormExtension {
 
     @Override
     public void onTransition(long formId, FormEvent event, Long actorId) {
-        // 只有結束時需要更新 ECR
+        if (event == FormEvent.APPROVE) {
+            service.getObject().notifyAssignees(formId);
+        }
     }
 
     /** 否決或取消時釋出 ECR；結案時執行項目須全部完成，並一併結案 ECR。 */

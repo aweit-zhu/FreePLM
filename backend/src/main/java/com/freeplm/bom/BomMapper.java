@@ -49,6 +49,9 @@ interface BomMapper {
             LocalDate obsoleteFrom, boolean released) {
     }
 
+    record PartNumber(long id, String partNumber) {
+    }
+
     record ParentPart(long id, String partNumber, String source, LocalDate obsoleteFrom, Long bomId) {
     }
 
@@ -164,6 +167,14 @@ interface BomMapper {
             </script>
             """)
     List<Component> findComponents(@Param("ids") Collection<Long> ids);
+
+    @Select("""
+            <script>
+            SELECT id, part_number FROM part WHERE part_number IN
+            <foreach collection="numbers" item="n" open="(" separator="," close=")">#{n}</foreach>
+            </script>
+            """)
+    List<PartNumber> findPartNumbers(@Param("numbers") Collection<String> numbers);
 
     /**
      * 使用 componentIds 是否會讓 partId 包含自己。先以去除重複的走訪判斷，避免共用零件過多時路徑數量過大；

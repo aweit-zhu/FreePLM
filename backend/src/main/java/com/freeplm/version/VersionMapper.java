@@ -51,6 +51,15 @@ interface VersionMapper {
     @Delete("DELETE FROM checkout WHERE id = #{id}")
     void deleteCheckout(@Param("id") long id);
 
+    /** rows 的每一項包含 revisionId 與 content。 */
+    @Insert("""
+            INSERT INTO revision_iteration (${k.column}, iteration_no, snapshot, note, created_by)
+            SELECT x."revisionId", 1, x.content, #{note}, #{actorId}
+            FROM jsonb_to_recordset(#{rows}) AS x("revisionId" bigint, content jsonb)
+            """)
+    void insertFirstIterations(@Param("k") VersionKind kind, @Param("rows") JsonNode rows, @Param("note") String note,
+            @Param("actorId") long actorId);
+
     /** 由資料庫比較，數字的寫法（2 與 2.0）與欄位順序不影響結果。 */
     @Select("SELECT #{a}::jsonb = #{b}::jsonb")
     boolean sameContent(@Param("a") JsonNode a, @Param("b") JsonNode b);
@@ -150,6 +159,25 @@ interface VersionMapper {
 
     @Select(CHECKED_OUT + "ORDER BY number, kind")
     List<CheckedOut> findByUser(@Param("userId") long userId);
+
+    /** subjectId 為零件、BOM 或文件的 id；BOM 的名稱取自其零件。 */
+    record MyCheckout(VersionKind kind, long subjectId, String number, String name, String rev, Instant checkedOutAt) {
+    }
+
+    @Select("""
+            SELECT CASE WHEN c.part_revision_id IS NOT NULL THEN 'PART' WHEN c.bom_revision_id IS NOT NULL THEN 'BOM'
+                        ELSE 'DOCUMENT' END AS kind,
+                   COALESCE(pr.part_id, br.bom_id, dr.document_id) AS subject_id, COALESCE(p.part_number, d.document_number) AS number,
+                   COALESCE(pr.name, dr.name, (SELECT name FROM part_revision WHERE part_id = b.part_id ORDER BY rev_seq DESC LIMIT 1)) AS name,
+                   COALESCE(pr.rev, br.rev, dr.rev) AS rev, c.checked_out_at
+            FROM checkout c
+            LEFT JOIN part_revision pr ON pr.id = c.part_revision_id
+            LEFT JOIN bom_revision br ON br.id = c.bom_revision_id LEFT JOIN bom b ON b.id = br.bom_id
+            LEFT JOIN part p ON p.id = COALESCE(pr.part_id, b.part_id)
+            LEFT JOIN document_revision dr ON dr.id = c.document_revision_id LEFT JOIN document d ON d.id = dr.document_id
+            WHERE c.checked_out_by = #{userId} ORDER BY c.checked_out_at
+            """)
+    List<MyCheckout> findCheckouts(@Param("userId") long userId);
 
     /** 使用者出庫中，且屬於這個產品或專案對應產品的專用資料。 */
     @Select(CHECKED_OUT + """

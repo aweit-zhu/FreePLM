@@ -93,6 +93,8 @@ export const api = {
     return request<T>('POST', path, { body, query })
   },
   blob: (path: string, query?: Query) => request<Blob>('GET', path, { query, blob: true }),
+  /** 以條件產生檔案。 */
+  postBlob: (path: string, body: unknown) => request<Blob>('POST', path, { body, blob: true }),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
   delete: <T>(path: string, query?: Query) => request<T>('DELETE', path, { query }),
   /** 登入流程本身使用，401 時不要求重新登入。 */

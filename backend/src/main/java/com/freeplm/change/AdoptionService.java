@@ -17,6 +17,7 @@ import com.freeplm.form.FormReader;
 import com.freeplm.form.FormReader.FormInfo;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,20 +38,22 @@ class AdoptionService {
     private final DelegationService delegations;
     private final FormReader forms;
     private final AuditService audit;
+    private final int dueDays;
 
     AdoptionService(AdoptionMapper mapper, AdoptionConfirmation confirmation, ApprovalProgress progress, DelegationService delegations,
-            FormReader forms, AuditService audit) {
+            FormReader forms, AuditService audit, @Value("${freeplm.adoption.due-days}") int dueDays) {
         this.mapper = mapper;
         this.confirmation = confirmation;
         this.progress = progress;
         this.delegations = delegations;
         this.forms = forms;
         this.audit = audit;
+        this.dueDays = dueDays;
     }
 
     @Transactional(readOnly = true)
     public List<PendingRow> inbox(CurrentUser me) {
-        return mapper.findPending(me.id(), BusinessDate.today());
+        return mapper.findPending(me.id(), BusinessDate.today(), dueDays);
     }
 
     @Transactional(readOnly = true)

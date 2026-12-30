@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SearchBox from '@/components/SearchBox.vue'
+import NotificationBell from '@/pages/notifications/NotificationBell.vue'
 import { NAV, visibleNav } from '@/router/nav'
 import { useAuthStore } from '@/stores/auth'
 import { notifyError } from '@/utils/notify'
@@ -30,6 +31,7 @@ async function logout() {
         <q-toolbar-title shrink class="gt-xs">FreePLM</q-toolbar-title>
         <search-box class="q-mx-sm" />
         <q-space />
+        <notification-bell />
         <q-btn
           flat
           no-caps

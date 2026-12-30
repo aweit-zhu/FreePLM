@@ -70,7 +70,7 @@ onMounted(async () => {
                 <td>BOM 採用確認（{{ a.boms }} 份）<template v-if="a.assigneeId !== auth.me?.id">（代 {{ a.assigneeName }}）</template></td>
                 <td>{{ a.ownerName }}</td>
                 <td>{{ formatTime(a.createdAt) }}</td>
-                <td>—</td>
+                <td>{{ a.dueDate }} <q-badge v-if="a.overdue" color="negative" label="逾期" /></td>
               </tr>
             </tbody>
           </q-markup-table>

@@ -18,6 +18,7 @@ import com.freeplm.common.PageResult;
 import com.freeplm.common.Texts;
 import com.freeplm.common.TransactionLock;
 import com.freeplm.common.TransactionLock.Scope;
+import com.freeplm.excel.ExcelWriter;
 import com.freeplm.lifecycle.EditScopePolicy;
 import com.freeplm.part.DuplicateMapper.Match;
 import com.freeplm.part.DuplicateService.Content;
@@ -119,10 +120,23 @@ class PartService {
     @Transactional(readOnly = true)
     public PageResult<PartRow> find(PartFilter filter, PageQuery page) {
         LocalDate today = BusinessDate.today();
-        PartFilter f = new PartFilter(Texts.orNull(filter.keyword()), filter.categoryId(), filter.source(),
+        PartFilter f = normalize(filter);
+        return PageResult.of(mapper.find(f, today, page.size(), page.offset()), mapper.count(f, today), page);
+    }
+
+    /** 符合條件的全部零件，條件與順序和 {@link #find} 相同。 */
+    @Transactional(readOnly = true)
+    public List<PartRow> findAll(PartFilter filter) {
+        LocalDate today = BusinessDate.today();
+        PartFilter f = normalize(filter);
+        ExcelWriter.requireExportable(mapper.count(f, today));
+        return mapper.find(f, today, ExcelWriter.MAX_ROWS, 0);
+    }
+
+    private static PartFilter normalize(PartFilter filter) {
+        return new PartFilter(Texts.orNull(filter.keyword()), filter.categoryId(), filter.source(),
                 filter.scope(), filter.productId(), filter.projectId(),
                 filter.includeShared(), filter.checkedOut(), Texts.orNull(filter.state()));
-        return PageResult.of(mapper.find(f, today, page.size(), page.offset()), mapper.count(f, today), page);
     }
 
     @Transactional(readOnly = true)
@@ -252,9 +266,17 @@ class PartService {
         }
         String number;
         do {
-            number = "%s-%06d".formatted(category.code(), numbers.next("PART-" + category.id()));
+            number = number(category, numbers.next(sequence(category)));
         } while (mapper.partNumberExists(number));
         return number;
+    }
+
+    static String sequence(Category category) {
+        return "PART-" + category.id();
+    }
+
+    static String number(Category category, long sequence) {
+        return "%s-%06d".formatted(category.code(), sequence);
     }
 
     private static Revision requireDraft(Revision latest) {

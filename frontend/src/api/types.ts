@@ -423,6 +423,86 @@ export interface PartDuplicates {
   pending: { id: number; approvedByName: string; grantedToName: string; reason: string; createdAt: string }[]
 }
 
+/** row 為 Excel 的列號。 */
+export interface ImportIssue {
+  row: number
+  field: string
+  message: string
+  blocking: boolean
+}
+
+export interface ImportPreview {
+  batchId: number
+  fileName: string
+  total: number
+  valid: number
+  errors: ImportIssue[]
+  warnings: ImportIssue[]
+}
+
+/** comparison 在檔案有錯誤時為 null；version 於確認時帶回。 */
+export interface BomImportPreview {
+  file: ImportPreview
+  comparison: Comparison | null
+  version: number
+}
+
+export type WorkKind = 'APPROVAL' | 'ADOPTION' | 'TASK' | 'CHECKOUT' | 'FORM'
+
+export interface WorkItem {
+  kind: WorkKind
+  subjectType: 'FORM' | 'PART' | 'BOM' | 'DOCUMENT'
+  subjectId: number
+  number: string
+  title: string
+  note: string
+  dueDate: string | null
+  overdue: boolean
+  since: string
+}
+
+/** averageDays 為 null 代表期間內沒有核准的單據。 */
+export interface DashboardStats {
+  types: {
+    typeId: number
+    typeCode: string
+    typeName: string
+    states: { state: string; label: string; category: StateCategory; count: number }[]
+    approved: number
+    averageDays: number | null
+  }[]
+  months: { month: string; created: number; closed: number }[]
+  approved: number
+  averageDays: number | null
+}
+
+export type NotificationType =
+  | 'APPROVAL_PENDING'
+  | 'ADOPTION_PENDING'
+  | 'FORM_APPROVED'
+  | 'FORM_RETURNED'
+  | 'FORM_REJECTED'
+  | 'FORM_RELEASED'
+  | 'FORM_COMMENTED'
+  | 'PHASE_CHANGED'
+  | 'TASK_ASSIGNED'
+  | 'CHECKOUT_CANCELLED'
+  | 'WORK_OVERDUE'
+  | 'PROGRAM_FAILED'
+  | 'DELIVERY_FAILED'
+  | 'STORAGE_NEARLY_FULL'
+
+/** readAt 為 null 代表未讀。 */
+export interface Notification {
+  id: number
+  type: NotificationType
+  subjectType: string | null
+  subjectId: number | null
+  message: string
+  readAt: string | null
+  createdAt: string
+}
+
 export interface Company {
   id: number
   code: string
@@ -1119,6 +1199,8 @@ export interface AdoptionTask {
   assigneeName: string
   boms: number
   createdAt: string
+  dueDate: string
+  overdue: boolean
 }
 
 export interface Delegation {

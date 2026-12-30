@@ -196,6 +196,17 @@ interface FormMapper {
             """)
     List<Comment> findComments(@Param("id") long formId);
 
+    /** 留言後需要通知的人：申請人、目前的簽核人與曾經留言的人，不含留言者與已停用的帳號。 */
+    @Select("""
+            SELECT u.id FROM app_user u WHERE u.active AND u.id <> #{authorId} AND (
+                u.id = (SELECT owner_id FROM form WHERE id = #{id})
+                OR EXISTS (SELECT 1 FROM doc_comment WHERE form_id = #{id} AND author_id = u.id)
+                OR EXISTS (SELECT 1 FROM approval_task t JOIN approval_step s ON s.id = t.step_id JOIN approval_instance i ON i.id = s.instance_id
+                           WHERE i.form_id = #{id} AND t.status = 'PENDING' AND t.assignee_id = u.id))
+            ORDER BY u.id
+            """)
+    List<Long> findCommentRecipients(@Param("id") long formId, @Param("authorId") long authorId);
+
     @Insert("INSERT INTO doc_comment (form_id, author_id, body) VALUES (#{id}, #{authorId}, #{body})")
     void insertComment(@Param("id") long formId, @Param("authorId") long authorId, @Param("body") String body);
 

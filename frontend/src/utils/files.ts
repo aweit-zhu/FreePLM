@@ -39,9 +39,18 @@ export async function downloadFile(source: string, file: StoredFile, confirm: (r
     if (!(await confirm(e.message))) return
     blob = await api.blob(`${source}/${file.id}`, { confirmed: true })
   }
+  saveBlob(blob, file.name)
+}
+
+/** 由瀏覽器下載已取得的內容。 */
+export function saveBlob(blob: Blob, name: string) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
-  link.download = file.name
+  link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
 }
+
+/** 匯出檔的檔名，加上台北日期。 */
+export const exportName = (title: string, today = new Date()) =>
+  `${title.replace(/[\\/:*?"<>|]/g, '_')}_${today.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }).replaceAll('-', '')}.xlsx`

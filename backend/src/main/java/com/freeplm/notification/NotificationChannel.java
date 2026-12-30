@@ -1,6 +1,9 @@
 package com.freeplm.notification;
 
-/** 通知的傳送管道。第一版只有站內通知，Email 等管道日後以此擴充。 */
+/**
+ * 站內通知以外的傳送管道，例如日後的 Email。第一版沒有實作。
+ * 在業務資料與站內通知都已儲存後呼叫，失敗只記錄，不影響原本的操作。
+ */
 public interface NotificationChannel {
 
     /** subjectType 與 subjectId 為點選後開啟的資料。 */

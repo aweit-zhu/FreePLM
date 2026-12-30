@@ -10,8 +10,14 @@ import com.freeplm.common.ApiException.FieldError;
 import com.freeplm.form.FormActionHandler;
 import com.freeplm.version.VersionService;
 import java.time.LocalDate;
+import com.freeplm.lifecycle.TeamService;
+import com.freeplm.lifecycle.TeamSubject;
+import com.freeplm.notification.NotificationService;
+import com.freeplm.notification.NotificationType;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -26,14 +32,18 @@ class ReleaseAction implements FormActionHandler {
     private final ReleaseValidator validator;
     private final VersionService versions;
     private final AuditService audit;
+    private final TeamService teams;
+    private final NotificationService notifications;
 
     ReleaseAction(ChangeMapper mapper, ReleaseLocks locks, ReleaseValidator validator, VersionService versions,
-            AuditService audit) {
+            AuditService audit, TeamService teams, NotificationService notifications) {
         this.mapper = mapper;
         this.locks = locks;
         this.validator = validator;
         this.versions = versions;
         this.audit = audit;
+        this.teams = teams;
+        this.notifications = notifications;
     }
 
     @Override
@@ -73,5 +83,14 @@ class ReleaseAction implements FormActionHandler {
         mapper.deactivateItems(form.id());
         audit.record(context.actorId(), AuditAction.RELEASED, ChangeService.target(form), null,
                 Map.of("changeItems", items.stream().map(ChangeService::describe).toList(), "effectiveFrom", date.toString()), null);
+        notifyTeam(form, items, date);
+    }
+
+    /** 申請人由核准通知得知結果，不重複通知。 */
+    private void notifyTeam(ChangeForm form, List<Item> items, LocalDate date) {
+        Set<Long> recipients = new HashSet<>(teams.activeMembers(new TeamSubject(form.productId(), form.projectId())));
+        recipients.remove(form.ownerId());
+        notifications.send(recipients, NotificationType.FORM_RELEASED, "FORM", form.id(), form.formNumber() + " 已發行，" + date
+                + " 起生效：" + ChangeService.describe(items.get(0)) + (items.size() > 1 ? "等 " + items.size() + " 項" : ""));
     }
 }

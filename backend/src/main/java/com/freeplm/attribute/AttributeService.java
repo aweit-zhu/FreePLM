@@ -227,6 +227,13 @@ public class AttributeService {
                 .toList();
     }
 
+    /** 啟用中的屬性，包含只適用於部分分類者，供匯入範本使用。 */
+    @Transactional(readOnly = true)
+    public List<AttributeField> active(AttributeTarget target) {
+        return mapper.findByTarget(target).stream().filter(Attribute::active)
+                .map(a -> new AttributeField(a.id(), a.label(), a.dataType(), a.optionList(), a.required(), true)).toList();
+    }
+
     /**
      * 檢查使用者填寫的內容並併入 current。已停用或不適用的屬性不能填寫，但保留既有內容。
      *

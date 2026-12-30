@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import tools.jackson.databind.JsonNode;
 
 @Mapper
 interface DuplicateMapper {
@@ -38,6 +39,64 @@ interface DuplicateMapper {
 
     record PersonRow(String displayName, boolean active) {
     }
+
+    /** 匯入檔的一列。 */
+    record ImportRow(int row, long categoryId, String name, String specification) {
+    }
+
+    /** other 為相同或相似的料號，或檔案中較前面的列。 */
+    record ImportMatch(int row, String other, boolean exact) {
+    }
+
+    /** 一個零件版次的三字詞組，以 SEPARATOR 連接；沒有內容時為空字串。 */
+    record PartTrigrams(String partNumber, String name, String specification) {
+    }
+
+    record RowTrigrams(int row, String name, String specification) {
+    }
+
+    String SEPARATOR = "\u001f";
+
+    String IMPORT_ROWS = """
+            WITH f AS MATERIALIZED (
+                SELECT x.row, x."categoryId" AS category_id, normalize_text(x.name) AS name,
+                       normalize_text(x.specification) AS specification
+                FROM jsonb_to_recordset(#{rows}) AS x(row int, "categoryId" bigint, name text, specification text))
+            """;
+
+    /** 比對草稿、審核中、待生效與現行版次，不比對停用的零件與已被取代的版次，與 findMatches 相同。 */
+    String COMPARED = """
+            WHERE (p.obsolete_from IS NULL OR p.obsolete_from > #{today})
+              AND NOT (r.status = 'RELEASED' AND EXISTS (
+                  SELECT 1 FROM part_revision n WHERE n.part_id = p.id AND n.status = 'RELEASED'
+                  AND n.rev_seq > r.rev_seq AND #{today} >= n.effective_from))
+            """;
+
+    /** 與既有零件或檔案中較前面的列完全相同者。 */
+    @Select(IMPORT_ROWS + """
+            SELECT q.row, '第 ' || q.first || ' 列' AS other, true AS exact
+            FROM (SELECT row, min(row) OVER (PARTITION BY category_id, name, specification) AS first FROM f) q
+            WHERE q.first != q.row
+            UNION ALL
+            SELECT DISTINCT f.row, p.part_number, true
+            FROM part p JOIN part_revision r ON r.part_id = p.id
+            JOIN f ON f.category_id = p.category_id AND f.name = r.name_normalized AND f.specification = r.specification_normalized
+            """ + COMPARED + "ORDER BY 1, 2")
+    List<ImportMatch> findImportMatches(@Param("rows") JsonNode rows, @Param("today") LocalDate today);
+
+    @Select(IMPORT_ROWS + """
+            SELECT row, array_to_string(show_trgm(name), chr(31)) AS name,
+                   array_to_string(show_trgm(specification), chr(31)) AS specification
+            FROM f ORDER BY row
+            """)
+    List<RowTrigrams> findRowTrigrams(@Param("rows") JsonNode rows);
+
+    @Select("""
+            SELECT p.part_number, array_to_string(show_trgm(r.name_normalized), chr(31)) AS name,
+                   array_to_string(show_trgm(r.specification_normalized), chr(31)) AS specification
+            FROM part p JOIN part_revision r ON r.part_id = p.id
+            """ + COMPARED + "ORDER BY p.part_number")
+    List<PartTrigrams> findPartTrigrams(@Param("today") LocalDate today);
 
     /**
      * 未停用零件中相同或相似者。比對草稿、審核中、待生效與現行版次，不比對已被取代的版次。

@@ -30,6 +30,12 @@ interface EcnMapper {
     record WorkRow(String formNumber, String description) {
     }
 
+    record AssignedRow(long formId, String formNumber, String title, String description, LocalDate dueDate, Instant createdAt) {
+    }
+
+    record OverdueRow(long taskId, long assigneeId, long formId, String formNumber, String description, LocalDate dueDate) {
+    }
+
     // ---- 來源 ECR ----
 
     String ECR = "SELECT f.id, f.form_number, f.title, e.urgency FROM ecr e JOIN form f ON f.id = e.form_id ";
@@ -90,6 +96,25 @@ interface EcnMapper {
 
     @Select("SELECT EXISTS (SELECT 1 FROM app_user WHERE id = #{id} AND active)")
     boolean isActiveUser(@Param("id") long userId);
+
+    /** 已發行的 ECN 中尚未完成的執行項目。 */
+    @Select("""
+            SELECT f.id AS form_id, f.form_number, f.title, t.description, t.due_date, t.created_at
+            FROM ecn_task t JOIN form f ON f.id = t.ecn_id
+            JOIN form_state s ON s.type_version_id = f.type_version_id AND s.state_code = f.state_code
+            WHERE t.assignee_id = #{userId} AND t.completed_at IS NULL AND s.category = 'IN_PROGRESS' ORDER BY t.id
+            """)
+    List<AssignedRow> findAssigned(@Param("userId") long userId);
+
+    /** 已發行的 ECN 中超過期限的執行項目。 */
+    @Select("""
+            SELECT t.id AS task_id, t.assignee_id, f.id AS form_id, f.form_number, t.description, t.due_date
+            FROM ecn_task t JOIN form f ON f.id = t.ecn_id
+            JOIN form_state s ON s.type_version_id = f.type_version_id AND s.state_code = f.state_code
+            JOIN app_user u ON u.id = t.assignee_id AND u.active
+            WHERE t.completed_at IS NULL AND t.due_date < #{today} AND s.category = 'IN_PROGRESS' ORDER BY t.id
+            """)
+    List<OverdueRow> findOverdue(@Param("today") LocalDate today);
 
     /** 尚未結束的 ECN 中未完成的執行項目。team 為 null 時不限團隊。 */
     @Select("""

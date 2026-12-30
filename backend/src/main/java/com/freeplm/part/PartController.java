@@ -6,9 +6,13 @@ import com.freeplm.common.NoNullElements;
 import com.freeplm.common.PageQuery;
 import com.freeplm.common.PageResult;
 import com.freeplm.common.Texts;
+import com.freeplm.excel.ExcelWriter;
+import com.freeplm.excel.ExcelWriter.Heading;
+import com.freeplm.excel.ImportPreview;
 import com.freeplm.part.DuplicateMapper.Match;
 import com.freeplm.part.DuplicateService.Content;
 import com.freeplm.part.DuplicateService.DuplicateView;
+import com.freeplm.part.PartImport.Imported;
 import com.freeplm.part.PartMapper.PartFilter;
 import com.freeplm.part.PartMapper.PartRow;
 import com.freeplm.part.PartMapper.PartScope;
@@ -17,12 +21,15 @@ import com.freeplm.part.PartMapper.Revision;
 import com.freeplm.part.PartService.PartContent;
 import com.freeplm.part.PartService.PartDetail;
 import com.freeplm.part.PartService.ProductItems;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.io.IOException;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +46,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /** 零件的編輯範圍由 {@link PartService} 依團隊檢查；檢視開放給所有登入者。 */
 @RestController
@@ -79,15 +87,51 @@ class PartController {
     record AddItem(@NotNull Long partId) {
     }
 
-    private final PartService service;
+    private static final Map<String, String> STATES = Map.of("DRAFT", "草稿", "IN_REVIEW", "審核中", "PENDING", "待生效",
+            "CURRENT", "現行", "SUPERSEDED", "已被取代");
+    private static final List<Heading> EXPORT = List.of(new Heading("料號", 20), new Heading("名稱", 30), new Heading("規格", 40),
+            new Heading("分類", 16), new Heading("單位", 8), new Heading("來源", 8), new Heading("歸屬", 24),
+            new Heading("最新版次", 10), new Heading("狀態", 12), new Heading("現行版次", 10), new Heading("出庫者", 14));
 
-    PartController(PartService service) {
+    private final PartService service;
+    private final PartImport imports;
+
+    PartController(PartService service, PartImport imports) {
         this.service = service;
+        this.imports = imports;
     }
 
     @GetMapping("/parts")
     PageResult<PartRow> parts(PartFilter filter, @Valid PageQuery page) {
         return service.find(filter, page);
+    }
+
+    /** 內容與清單相同，並依畫面的條件篩選。 */
+    @GetMapping("/parts/export")
+    void export(PartFilter filter, HttpServletResponse response) throws IOException {
+        List<List<String>> rows = service.findAll(filter).stream().map(p -> Arrays.asList(p.partNumber(), p.name(),
+                p.specification(), p.categoryName(), p.uomCode(), p.source() == PartSource.MAKE ? "自製" : "外購",
+                p.products() == null ? "共用" : p.products() + " 專用",
+                p.state().released() ? p.rev() : p.rev() + "." + p.iterationNo(),
+                p.obsolete() ? "已停用" : STATES.get(p.state().name()), p.currentRev(), p.checkedOutByName())).toList();
+        ExcelWriter.export("零件清單", List.of("共 " + rows.size() + " 筆"), EXPORT, rows, response);
+    }
+
+    // ---- 匯入 ----
+
+    @GetMapping("/parts/import/template")
+    void importTemplate(HttpServletResponse response) throws IOException {
+        imports.template(response);
+    }
+
+    @PostMapping("/parts/import")
+    ImportPreview previewImport(@RequestParam MultipartFile file, @AuthenticationPrincipal CurrentUser me) {
+        return imports.preview(file, me);
+    }
+
+    @PostMapping("/parts/import/{batchId}/confirm")
+    Imported confirmImport(@PathVariable long batchId, @AuthenticationPrincipal CurrentUser me) {
+        return imports.confirm(batchId, me);
     }
 
     @GetMapping("/parts/{id}")

@@ -20,8 +20,12 @@ import com.freeplm.impact.ImpactService;
 import com.freeplm.impact.ImpactService.Impact;
 import com.freeplm.lifecycle.TeamSubject;
 import java.time.LocalDate;
+import com.freeplm.notification.NotificationService;
+import com.freeplm.notification.NotificationType;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,9 +54,10 @@ class EcnService {
     private final FormLifecycle lifecycle;
     private final ImpactService impact;
     private final AuditService audit;
+    private final NotificationService notifications;
 
     EcnService(EcnMapper mapper, EcrLinks links, FormDrafts drafts, FormReader forms, FormLifecycle lifecycle, ImpactService impact,
-            AuditService audit) {
+            AuditService audit, NotificationService notifications) {
         this.mapper = mapper;
         this.links = links;
         this.drafts = drafts;
@@ -60,6 +65,7 @@ class EcnService {
         this.lifecycle = lifecycle;
         this.impact = impact;
         this.audit = audit;
+        this.notifications = notifications;
     }
 
     @Transactional(readOnly = true)
@@ -111,6 +117,7 @@ class EcnService {
     public EcnView addTask(long formId, TaskInput input, CurrentUser me) {
         FormInfo form = requirePlannable(formId, me);
         requireAssignee(input);
+        notifyAssigned(form, input);
         return record(form, me, () -> mapper.insertTask(formId, input.description().strip(), input.assigneeId(), input.dueDate()));
     }
 
@@ -120,6 +127,7 @@ class EcnService {
         Task task = requireOpen(formId, taskId);
         if (task.assigneeId() != input.assigneeId()) {
             requireAssignee(input);
+            notifyAssigned(form, input);
         }
         return record(form, me, () -> mapper.updateTask(taskId, input.description().strip(), input.assigneeId(), input.dueDate()));
     }
@@ -142,6 +150,24 @@ class EcnService {
             throw ApiException.conflict("not_released", "ECN 發行後才能標示完成，目前為「" + form.stateLabel() + "」");
         }
         return record(form, me, () -> mapper.completeTask(taskId, result.strip()));
+    }
+
+    /** 發行時通知各負責人。申請人自行安排的項目由核准通知告知，不另外通知。 */
+    void notifyAssignees(long formId) {
+        FormInfo form = forms.get(formId);
+        mapper.findTasks(formId).stream().filter(t -> t.completedAt() == null && t.assigneeId() != form.ownerId())
+                .collect(Collectors.groupingBy(Task::assigneeId, LinkedHashMap::new, Collectors.toList()))
+                .forEach((assignee, tasks) -> notifications.send(List.of(assignee), NotificationType.TASK_ASSIGNED, "FORM", formId,
+                        form.formNumber() + " 已發行，請完成你負責的執行項目：" + tasks.stream()
+                                .map(t -> t.description() + "（期限 " + t.dueDate() + "）").collect(Collectors.joining("、"))));
+    }
+
+    /** 發行前的執行項目可能還會調整，發行時才通知。 */
+    private void notifyAssigned(FormInfo form, TaskInput input) {
+        if (form.category() == StateCategory.IN_PROGRESS && input.assigneeId() != form.ownerId()) {
+            notifications.send(List.of(input.assigneeId()), NotificationType.TASK_ASSIGNED, "FORM", form.id(),
+                    form.formNumber() + " 指派執行項目給你：" + input.description().strip() + "（期限 " + input.dueDate() + "）");
+        }
     }
 
     /** 未完成的執行項目由 {@link EcnExtension#onClosed} 檢查。 */

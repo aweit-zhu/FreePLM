@@ -2,6 +2,7 @@ package com.freeplm.common;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Options.FlushCachePolicy;
 import org.apache.ibatis.annotations.Select;
 import org.springframework.stereotype.Service;
@@ -17,11 +18,11 @@ public class NumberSequence {
         /** 同一交易可能連續取號，不可使用快取的結果。 */
         @Options(flushCache = FlushCachePolicy.TRUE)
         @Select(affectData = true, value = """
-                INSERT INTO number_sequence (sequence_key, next_value) VALUES (#{key}, 2)
-                ON CONFLICT (sequence_key) DO UPDATE SET next_value = number_sequence.next_value + 1
-                RETURNING next_value - 1
+                INSERT INTO number_sequence (sequence_key, next_value) VALUES (#{key}, #{count} + 1)
+                ON CONFLICT (sequence_key) DO UPDATE SET next_value = number_sequence.next_value + #{count}
+                RETURNING next_value - #{count}
                 """)
-        long next(String key);
+        long next(@Param("key") String key, @Param("count") int count);
     }
 
     private final SequenceMapper mapper;
@@ -32,6 +33,12 @@ public class NumberSequence {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public long next(String key) {
-        return mapper.next(key);
+        return next(key, 1);
+    }
+
+    /** 一次取得連續 count 個號碼，回傳第一個。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long next(String key, int count) {
+        return mapper.next(key, count);
     }
 }

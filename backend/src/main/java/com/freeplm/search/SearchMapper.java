@@ -2,11 +2,13 @@ package com.freeplm.search;
 
 import java.time.LocalDate;
 import java.util.List;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Options.FlushCachePolicy;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import tools.jackson.databind.JsonNode;
 
 @Mapper
 interface SearchMapper {
@@ -31,6 +33,14 @@ interface SearchMapper {
     @Select("SELECT refresh_search_index(#{kind}, #{id})::text")
     @Options(flushCache = FlushCachePolicy.TRUE)
     String refresh(@Param("kind") SearchKind kind, @Param("id") long id);
+
+    @Insert("""
+            INSERT INTO search_index (object_type, object_id, revision_id, rev_seq, version_label, code, title, content, state_code,
+                                      effective_from, superseded_from, obsolete_from, is_latest, updated_at)
+            SELECT * FROM search_source WHERE object_type = #{kind}
+              AND object_id IN (SELECT value::bigint FROM jsonb_array_elements_text(#{ids}))
+            """)
+    void add(@Param("kind") SearchKind kind, @Param("ids") JsonNode ids);
 
     String MATCHES = """
             FROM search_index s

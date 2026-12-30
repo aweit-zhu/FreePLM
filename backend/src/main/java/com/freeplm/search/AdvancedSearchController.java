@@ -9,10 +9,12 @@ import com.freeplm.search.SavedSearchService.SavedSummary;
 import com.freeplm.search.SearchField.Choice;
 import com.freeplm.search.SearchField.Reference;
 import com.freeplm.search.SearchField.Type;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.io.IOException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -61,6 +63,12 @@ class AdvancedSearchController {
     PageResult<Found> search(@RequestBody @Valid AdvancedQuery query, @Valid PageQuery page,
             @AuthenticationPrincipal CurrentUser me) {
         return searches.search(query, page, me.id());
+    }
+
+    @PostMapping("/advanced/export")
+    void export(@RequestBody @Valid AdvancedQuery query, @AuthenticationPrincipal CurrentUser me, HttpServletResponse response)
+            throws IOException {
+        searches.export(query, me.id(), response);
     }
 
     @GetMapping("/saved")

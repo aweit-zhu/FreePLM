@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { Category, Option, Page, PartRow, PartScope, PartSource } from '@/api/types'
 import CheckoutCell from '@/components/CheckoutCell.vue'
+import ExportButton from '@/components/ExportButton.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
 import { CHECKOUT_OPTIONS } from '@/components/versions'
@@ -31,7 +33,9 @@ const filter = reactive({
 const product = ref<Option | null>(null)
 const loading = ref(false)
 const creating = ref(false)
+const importing = ref(false)
 const pagination = ref({ page: 1, rowsPerPage: 20, rowsNumber: 0 })
+const conditions = computed(() => ({ ...filter, productId: product.value?.value }))
 const categoryList = computed(() => categoryOptions(categories.value))
 // 已被取代的版次只出現在版次歷程
 const stateOptions = Object.entries(STATES)
@@ -54,7 +58,7 @@ async function load(page = 1, size = pagination.value.rowsPerPage) {
   const request = ++latest
   loading.value = true
   try {
-    const result = await api.get<Page<PartRow>>('/parts', { ...filter, productId: product.value?.value, page, size })
+    const result = await api.get<Page<PartRow>>('/parts', { ...conditions.value, page, size })
     if (request !== latest) return
     rows.value = result.items
     pagination.value = { page: result.page, rowsPerPage: result.size, rowsNumber: result.total }
@@ -77,7 +81,13 @@ onMounted(async () => {
 
 <template>
   <page-header title="零件" caption="共用零件任何產品都能使用；專用零件只能用於指定的產品。">
-    <q-btn v-if="auth.can('part.edit')" color="primary" icon="add" label="新增零件" @click="creating = true" />
+    <div class="q-gutter-sm">
+      <export-button path="/parts/export" :query="conditions" name="零件清單" :disable="!rows.length" />
+      <template v-if="auth.can('part.edit')">
+        <q-btn outline color="primary" icon="upload_file" label="匯入" @click="importing = true" />
+        <q-btn color="primary" icon="add" label="新增零件" @click="creating = true" />
+      </template>
+    </div>
   </page-header>
   <q-card flat bordered>
     <div class="row q-col-gutter-sm q-pa-md">
@@ -201,5 +211,6 @@ onMounted(async () => {
       </template>
     </q-table>
   </q-card>
+  <import-dialog v-if="importing" kind="PART" path="/parts/import" @close="importing = false" @done="load()" />
   <part-dialog v-if="creating" @close="creating = false" @saved="router.push(`/parts/${$event}`)" />
 </template>

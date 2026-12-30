@@ -30,6 +30,7 @@ services:
       FREEPLM_COOKIE_SECURE: ${FREEPLM_COOKIE_SECURE:-true}
       # 核准存放檔案的資料夾，以逗號分隔。增加硬碟時同時在 volumes 掛載
       FREEPLM_STORAGE_PATHS: ${FREEPLM_STORAGE_PATHS:-/data/files}
+      FREEPLM_ADOPTION_DUE_DAYS: ${FREEPLM_ADOPTION_DUE_DAYS:-3}
       # 外部程式：可以連線的主機與加密金鑰，兩者都設定後才能登記
       FREEPLM_PROGRAM_HOSTS: ${FREEPLM_PROGRAM_HOSTS:-}
       FREEPLM_SECRET_KEY: ${FREEPLM_SECRET_KEY:-}
