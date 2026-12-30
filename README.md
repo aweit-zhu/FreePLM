@@ -64,7 +64,7 @@ docker compose --env-file demo.env up -d --build --wait
 
 ## 正式安裝
 
-只需要 Docker（Docker Desktop 或 Docker Engine 加 Compose）。系統是空的，不含示範資料。
+只需要 Docker（Docker Desktop 或 Docker Engine 加 Compose）。系統是空的，不含示範資料。以下步驟只能在本機使用；要給公司其他人使用，請依[開發與維運手冊](docs/operations.md#2-正式上線)設定 HTTPS 與自動啟動。
 
 1. 取得程式並建立設定檔：
 
@@ -343,17 +343,20 @@ frontend/src/        Vue 3 + Quasar
 e2e/                 瀏覽器測試（Playwright）
 scripts/             備份與還原
 demo.env             示範環境的設定
-docs/                架構設計、ER Model、操作腳本與介面原型
+docs/                使用者與維運手冊、架構設計、ER Model 與介面原型
 ├── diagrams/        產生架構圖與 ER 圖的程式
 └── images/          圖片與畫面截圖
 openspec/            需求規格、設計與工作清單
 ```
 
-## 規劃文件
+## 文件
 
-下載專案後，以瀏覽器直接開啟 HTML 檔即可查看。
+- [使用者操作手冊](docs/user-guide.md)：各項功能的操作方式、簽核與系統設定
+- [開發與維運手冊](docs/operations.md)：上線、更新、備份還原、故障排除與擴充方式
+- [示範操作](docs/demo.md)：用示範環境走一次主流程
 
-- [`docs/demo.md`](docs/demo.md)：示範環境的操作腳本
+規劃文件，HTML 檔下載後以瀏覽器開啟：
+
 - [`docs/er-model.md`](docs/er-model.md)：全部資料表的 ER Model
 - [`docs/architecture.html`](docs/architecture.html)：功能區塊、資料表、簽核流程與畫面規劃
 - [`docs/ui-demo.html`](docs/ui-demo.html)：可以操作的介面原型，資料皆為虛構
