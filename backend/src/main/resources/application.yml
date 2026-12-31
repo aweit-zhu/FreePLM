@@ -20,6 +20,9 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  web:
+    error:
+      include-message: never
   task:
     scheduling:
       pool:
@@ -37,8 +40,6 @@ server:
   port: ${PORT:8080}
   shutdown: graceful
   forward-headers-strategy: native
-  error:
-    include-message: never
 logging:
   level:
     # 設為 debug 時印出 SQL、參數與筆數
