@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>程式關卡流程圖</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111315);--ink:light-dark(#16181a,#eceeef);--mut:light-dark(#5b6166,#a5abb0);--box:light-dark(#fff,#1b1e21);--zone:light-dark(#f1f2f3,#17191c);--in:light-dark(#d8e8fb,#173a5e);--ex:light-dark(#ffe7bd,#573c0b);--end:light-dark(#e2e4e6,#34393d);--red:light-dark(#c3202b,#ff7b80);--err:light-dark(#fbdcdc,#5a1c21)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:1040px;margin:auto;padding:40px 20px 64px}
+h1{font-size:36px;line-height:1.15;margin:0 0 12px}h2{font-size:23px;line-height:1.3;margin:52px 0 4px}
+p{margin:0 0 16px;max-width:44em}.scroll{overflow-x:auto}
+svg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+.b{fill:var(--box);stroke:currentColor;stroke-width:1.4}.bg{fill:var(--zone)}
+.b.in{fill:var(--in)}.b.ex{fill:var(--ex)}.b.end{fill:var(--end)}.b.err{fill:var(--err);stroke:var(--red)}
+.l{fill:none;stroke:currentColor;stroke-width:1.4}
+text{fill:currentColor}.t{font-size:15px;font-weight:700;text-anchor:middle}.s{font-size:12.5px;text-anchor:middle}
+.n{font-size:13px;fill:var(--mut)}.n.k{font-weight:700}.n.r{fill:var(--red);font-weight:700}
+h3{font-size:17px;margin:0 0 4px}ol{padding-left:1.4em;margin:0}li{margin:0 0 30px}li::marker{font-weight:700}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:14px;margin:0 0 12px}.w{min-width:760px}th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 8px;border-bottom:1px solid var(--end)}th{color:var(--mut);font-weight:600}.hi td{background:var(--in)}
+pre{overflow-x:auto;background:var(--zone);padding:14px 16px;border-radius:6px;font-size:13.5px;line-height:1.55;margin:0 0 12px}code,pre{font-family:Consolas,"Noto Sans Mono CJK TC",monospace}
+</style></head><body><main>
+<h1>程式關卡怎麼跑</h1>
+<p>先把呼叫寫進資料庫，再由背景工作執行，最後依結果決定單據往哪走。內建程式（藍）和外部程式（黃）只差在中間執行的那一步。</p>
+<h2>圖 1：主流程</h2><p>從上往下看。通過後會繞回上方找下一關，直到沒有關卡為止。</p><div class="scroll"><svg viewBox="0 0 960 1034" role="img" aria-label="程式關卡主流程：寫入呼叫、背景執行內建或外部程式、採用結果後推進、退回或否決"><defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs><rect class="bg" x="36" y="402" width="908" height="452" rx="10"/>
+<rect class="b " x="360" y="20" width="240" height="54" rx="6"/>
+<text class="t" x="480" y="43">送簽，或上一關通過</text>
+<text class="s" x="480" y="62">submit()</text>
+<path class="l" d="M480 74V112" marker-end="url(#a1)"/>
+<rect class="b " x="360" y="114" width="240" height="54" rx="6"/>
+<text class="t" x="480" y="137">找下一個符合條件的關卡</text>
+<text class="s" x="480" y="156">advance()</text>
+<path class="l" d="M480 168V196" marker-end="url(#a1)"/>
+<path class="b" d="M380 236L480 198L580 236L480 274Z"/><text class="t" x="480" y="241">下一關是？</text>
+<path class="l" d="M380 236H262" marker-end="url(#a1)"/>
+<text class="n " x="321" y="227" text-anchor="middle">沒有了</text>
+<rect class="b end" x="80" y="209" width="180" height="54" rx="6"/>
+<text class="t" x="170" y="232">單據核准</text>
+<text class="s" x="170" y="251">finish()</text>
+<path class="l" d="M580 236H698" marker-end="url(#a1)"/>
+<text class="n " x="639" y="227" text-anchor="middle">人工關卡</text>
+<rect class="b " x="700" y="209" width="200" height="54" rx="6"/>
+<text class="t" x="800" y="232">等簽核人處理</text>
+<text class="s" x="800" y="251">退回或否決就結束</text>
+<path class="l" d="M800 209V141H602" marker-end="url(#a1)"/>
+<text class="n " x="700" y="132" text-anchor="middle">核准</text>
+<path class="l" d="M480 274V314" marker-end="url(#a1)"/>
+<text class="n " x="490" y="299" text-anchor="start">程式關卡</text>
+<rect class="b " x="350" y="316" width="260" height="54" rx="6"/>
+<text class="t" x="480" y="339">把呼叫寫進 program_call</text>
+<text class="s" x="480" y="358">startProgram()，狀態 PENDING</text>
+<text class="n k" x="56" y="428" text-anchor="start">背景工作執行，使用者不必等</text>
+<path class="l" d="M480 370V428" marker-end="url(#a1)"/>
+<rect class="b " x="350" y="430" width="260" height="54" rx="6"/>
+<text class="t" x="480" y="453">每 2 秒取出待執行的呼叫</text>
+<text class="s" x="480" y="472">ProgramCalls.poll()</text>
+<path class="l" d="M480 484V548" marker-end="url(#a1)"/>
+<path class="l" d="M480 514H180V548" marker-end="url(#a1)"/>
+<path class="l" d="M480 514H780V548" marker-end="url(#a1)"/>
+<rect class="b in" x="45" y="550" width="270" height="70" rx="6"/>
+<text class="t" x="180" y="581">內建程式</text>
+<text class="s" x="180" y="600">同一個系統內執行 run()</text>
+<rect class="b ex" x="355" y="550" width="250" height="70" rx="6"/>
+<text class="t" x="480" y="581">外部程式，立即回覆</text>
+<text class="s" x="480" y="600">送出 HTTP，從回應讀結果</text>
+<rect class="b ex" x="645" y="550" width="270" height="70" rx="6"/>
+<text class="t" x="780" y="581">外部程式，稍後回呼</text>
+<text class="s" x="780" y="600">送出 HTTP，對方先回 2xx</text>
+<path class="l" d="M780 620V658" marker-end="url(#a1)"/>
+<text class="n " x="790" y="644" text-anchor="start">狀態 WAITING</text>
+<rect class="b ex" x="645" y="660" width="270" height="64" rx="6"/>
+<text class="t" x="780" y="688">對方完成後送回結果</text>
+<text class="s" x="780" y="707">/api/program-callbacks/{callId}</text>
+<path class="l" d="M180 620V752H480"/>
+<path class="l" d="M780 724V752H480"/>
+<path class="l" d="M480 620V782" marker-end="url(#a1)"/>
+<rect class="b " x="340" y="784" width="280" height="54" rx="6"/>
+<text class="t" x="480" y="807">採用結果，存回 program_call</text>
+<text class="s" x="480" y="826">engine.accept()，狀態 SUCCEEDED</text>
+<text class="n r" x="640" y="816" text-anchor="start">執行失敗時看圖 2</text>
+<path class="l" d="M480 838V878H130V910" marker-end="url(#a1)"/>
+<path class="l" d="M480 838V878H365V910" marker-end="url(#a1)"/>
+<path class="l" d="M480 838V878H600V910" marker-end="url(#a1)"/>
+<path class="l" d="M480 838V878H835V910" marker-end="url(#a1)"/>
+<rect class="b " x="30" y="912" width="200" height="60" rx="6"/>
+<text class="t" x="130" y="938">PASS</text>
+<text class="s" x="130" y="957">通過</text>
+<rect class="b " x="265" y="912" width="200" height="60" rx="6"/>
+<text class="t" x="365" y="938">ADD_APPROVAL</text>
+<text class="s" x="365" y="957">通過，並啟用加簽關卡</text>
+<rect class="b end" x="500" y="912" width="200" height="60" rx="6"/>
+<text class="t" x="600" y="938">RETURN</text>
+<text class="s" x="600" y="957">退回申請人</text>
+<rect class="b end" x="735" y="912" width="200" height="60" rx="6"/>
+<text class="t" x="835" y="938">REJECT</text>
+<text class="s" x="835" y="957">否決單據</text>
+<path class="l" d="M365 972V1002H130"/>
+<path class="l" d="M130 972V1002H16V141H358" marker-end="url(#a1)"/>
+<text class="n " x="145" y="1022" text-anchor="start">回到上面，找下一關</text></svg></div>
+<h2>圖 2：失敗時怎麼辦</h2><p>內建程式最多執行 3 次；外部程式依端點設定，1 到 10 次。</p><div class="scroll"><svg viewBox="0 0 960 300" role="img" aria-label="失敗處理：還有次數就延後重試，用完則關卡停在 ERROR，由管理員重試或判定"><defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs><rect class="b " x="25" y="110" width="210" height="54" rx="6"/>
+<text class="t" x="130" y="133">執行失敗</text>
+<text class="s" x="130" y="152">逾時、連不上、內容無法識別</text>
+<path class="l" d="M235 137H298" marker-end="url(#a2)"/>
+<path class="b" d="M300 137L400 99L500 137L400 175Z"/><text class="t" x="400" y="142">還有次數？</text>
+<path class="l" d="M500 137H558" marker-end="url(#a2)"/>
+<text class="n " x="528" y="128" text-anchor="middle">沒有</text>
+<rect class="b err" x="560" y="110" width="220" height="54" rx="6"/>
+<text class="t" x="670" y="133">關卡停在 ERROR</text>
+<text class="s" x="670" y="152">不會自動放行，通知管理員</text>
+<rect class="b " x="520" y="8" width="300" height="54" rx="6"/>
+<text class="t" x="670" y="31">重試也沒用的情況</text>
+<text class="s" x="670" y="50">回呼逾期、缺少必要回傳值、後續處理失敗</text>
+<path class="l" d="M670 62V108" marker-end="url(#a2)"/>
+<path class="l" d="M400 175V228" marker-end="url(#a2)"/>
+<text class="n " x="410" y="205" text-anchor="start">還有</text>
+<rect class="b " x="295" y="230" width="210" height="60" rx="6"/>
+<text class="t" x="400" y="256">等 10、20、40 秒… 再送</text>
+<text class="s" x="400" y="275">自動重試，callId 不變</text>
+<path class="l" d="M295 260H130V166" marker-end="url(#a2)"/>
+<text class="n " x="212" y="251" text-anchor="middle">再失敗</text>
+<path class="l" d="M670 164V196H620V228" marker-end="url(#a2)"/>
+<path class="l" d="M670 196H840V228" marker-end="url(#a2)"/>
+<rect class="b " x="530" y="230" width="180" height="60" rx="6"/>
+<text class="t" x="620" y="256">管理員重試</text>
+<text class="s" x="620" y="275">換新的 callId 重跑</text>
+<rect class="b " x="745" y="230" width="190" height="60" rx="6"/>
+<text class="t" x="840" y="256">管理員判定</text>
+<text class="s" x="840" y="275">選結果並填寫理由</text></svg></div>
+<h2>圖 3：資料存在哪裡</h2><p>關卡在送簽時複製，之後修改流程範本，不影響簽核中的單據。</p><div class="scroll"><svg viewBox="0 0 960 214" role="img" aria-label="資料表關係：範本關卡複製成單據關卡，每次呼叫寫一筆 program_call，外部程式另外引用 webhook_endpoint"><defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs><rect class="b " x="15" y="20" width="230" height="64" rx="6"/>
+<text class="t" x="130" y="48">approval_template_step</text>
+<text class="s" x="130" y="67">流程範本中的關卡設定</text>
+<path class="l" d="M245 52H363" marker-end="url(#a3)"/>
+<text class="n " x="304" y="43" text-anchor="middle">送簽時複製</text>
+<rect class="b " x="365" y="20" width="230" height="64" rx="6"/>
+<text class="t" x="480" y="48">approval_step</text>
+<text class="s" x="480" y="67">這張單據的關卡與狀態</text>
+<path class="l" d="M595 52H713" marker-end="url(#a3)"/>
+<text class="n " x="654" y="43" text-anchor="middle">每次呼叫一筆</text>
+<rect class="b " x="715" y="20" width="230" height="64" rx="6"/>
+<text class="t" x="830" y="48">program_call</text>
+<text class="s" x="830" y="67">送出內容、結果、次數、錯誤</text>
+<rect class="b ex" x="355" y="140" width="250" height="64" rx="6"/>
+<text class="t" x="480" y="168">webhook_endpoint</text>
+<text class="s" x="480" y="187">外部程式的網址、加密金鑰、逾時</text>
+<path class="l" d="M480 140V86" marker-end="url(#a3)"/>
+<text class="n " x="490" y="118" text-anchor="start">外部程式才會用到</text></svg></div>
+<h2>圖 4：怎麼知道要跑哪個內建程式、傳什麼資料</h2><p>以下方 IC-202612-0007 的實際數據為例。<code>handler_code</code> 和 Java 程式的 <code>code()</code> 是同一個字串，靠它對應，沒有 if/else。</p><div class="scroll"><svg viewBox="0 0 960 500" role="img" aria-label="poll 只取得呼叫 id，run 由 approval_step 的 handler_code 找到內建程式，並把 program_call 的 request 包成 ProgramRequest 傳入"><defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs><rect class="b " x="350" y="10" width="260" height="54" rx="6"/>
+<text class="t" x="480" y="33">poll() 只取得呼叫的 id</text>
+<text class="s" x="480" y="52">claimCall() 回傳 2</text>
+<path class="l" d="M480 64V98" marker-end="url(#a4)"/>
+<rect class="b " x="350" y="100" width="260" height="54" rx="6"/>
+<text class="t" x="480" y="123">run(2) 再去資料庫查</text>
+<text class="s" x="480" y="142">ProgramCalls.run()</text>
+<path class="l" d="M480 154V198" marker-end="url(#a4)"/>
+<rect class="b " x="380" y="200" width="200" height="64" rx="6"/>
+<text class="t" x="480" y="228">program_call</text>
+<text class="s" x="480" y="247">id = 2，內含 request</text>
+<path class="l" d="M380 232H292" marker-end="url(#a4)"/>
+<text class="n " x="336" y="223" text-anchor="middle">step_id = 90</text>
+<rect class="b " x="30" y="200" width="260" height="64" rx="6"/>
+<text class="t" x="160" y="228">approval_step</text>
+<text class="s" x="160" y="247">handler_code = DUPLICATE_CHECK</text>
+<path class="l" d="M580 232H698" marker-end="url(#a4)"/>
+<text class="n " x="639" y="223" text-anchor="middle">所屬單據</text>
+<rect class="b " x="700" y="200" width="220" height="64" rx="6"/>
+<text class="t" x="810" y="228">form</text>
+<text class="s" x="810" y="247">id = 42，IC-202612-0007</text>
+<path class="l" d="M160 264V328" marker-end="url(#a4)"/>
+<text class="n " x="170" y="301" text-anchor="start">用代碼查對照表</text>
+<rect class="b in" x="25" y="330" width="270" height="64" rx="6"/>
+<text class="t" x="160" y="358">programs.get(代碼)</text>
+<text class="s" x="160" y="377">對照表在啟動時由各程式的 code() 建立</text>
+<path class="l" d="M560 264V328" marker-end="url(#a4)"/>
+<text class="n " x="570" y="301" text-anchor="start">request</text>
+<path class="l" d="M780 264V328" marker-end="url(#a4)"/>
+<text class="n " x="790" y="301" text-anchor="start">formId</text>
+<rect class="b " x="540" y="330" width="320" height="64" rx="6"/>
+<text class="t" x="700" y="358">ProgramRequest</text>
+<text class="s" x="700" y="377">callId、formId = 42、payload = request</text>
+<path class="l" d="M160 394V457H328" marker-end="url(#a4)"/>
+<text class="n " x="245" y="448" text-anchor="middle">要跑哪個程式</text>
+<path class="l" d="M700 394V457H632" marker-end="url(#a4)"/>
+<text class="n " x="710" y="430" text-anchor="start">要傳什麼資料</text>
+<rect class="b in" x="330" y="430" width="300" height="56" rx="6"/>
+<text class="t" x="480" y="454">DuplicateCheckProgram.run(request)</text>
+<text class="s" x="480" y="473">從 payload 的 items 取出零件 id 31</text></svg></div>
+<p style="margin-top:12px"><code>request</code> 是輪到這一關時存下的快照，自動重試也用同一份。程式執行時另外查的零件和理由，則是當下最新的資料。</p><h2>實際例子：IC-202612-0007「新增防水型溫濕度感測器」</h2>
+<p>以下是本機資料庫的示範資料（2026-12-30 18:22，台北時間）。申請人 rd 要發行零件 IC-000004，流程第 2 關是內建程式 DUPLICATE_CHECK。</p>
+<ol>
+<li><h3>18:22:49.566　送簽</h3><p>四個關卡一次全部複製進 <code>approval_step</code>，只有第 1 關啟動。</p>
+<div class="scroll"><table><tr><th>id<th>關卡<th>種類<th>handler_code<th>status<tr><td>89<td>1 主管審核<td>MANUAL<td><td>ACTIVE<tr class="hi"><td>90<td>2 重複料號檢查<td>PROGRAM<td>DUPLICATE_CHECK<td>WAITING<tr><td>91<td>3 品質確認<td>MANUAL<td><td>WAITING<tr><td>92<td>4 相似料號確認<td>MANUAL<td><td>WAITING</table></div></li>
+<li><h3>18:22:49.715　主管 lead 核准，輪到程式</h3><p>同一個交易裡做三件事：第 1 關 PASSED、第 2 關 ACTIVE、新增一筆 <code>program_call</code>。三個時間在資料庫裡完全相同。</p>
+<div class="scroll"><table><tr><th>id<th>step_id<th>status<th>attempts<th>result<th>output<tr class="hi"><td>2<td>90<td>PENDING<td>0<td>NULL<td>NULL</table></div>
+<p>同時存入的 <code>request</code>（節錄），也就是程式收到的 payload：</p>
+<pre>{
+  "callId": "67bc7a36-2c22-41e4-a281-037edeef2319",
+  "step": "重複料號檢查",
+  "formNumber": "IC-202612-0007",
+  "formType": "IC",
+  "items": [
+    { "id": 31, "kind": "PART", "action": "RELEASE",
+      "number": "IC-000004", "name": "溫濕度感測器" }
+  ]
+}</pre></li>
+<li><h3>背景執行 DuplicateCheckProgram.run()</h3><p>程式從 <code>items</code> 取出零件 id 31，查到一個相似零件，再看 <code>duplicate_waiver</code> 有沒有填過理由。</p>
+<div class="scroll"><table><tr><th>料號<th>名稱<th>規格<tr><td>IC-000004（要發行）<td>溫濕度感測器<td>I2C ±0.2°C 防水型<tr><td>IC-000002（相似）<td>溫濕度感測器<td>I2C ±0.3°C</table></div>
+<p>已填理由：「精度較高且為防水封裝，用於浴室夜燈，不能互換。」所以判定 PASS，並回報有 1 個相似零件。</p></li>
+<li><h3>18:22:50.631　結果存回同一筆 program_call</h3><p>從寫入到有結果約 0.9 秒，包含等待輪詢的時間。第 2 關改為 PASSED，第 3 關啟動並通知 qa。</p>
+<div class="scroll"><table><tr><th>id<th>status<th>attempts<th>result<th>output<tr class="hi"><td>2<td>SUCCEEDED<td>1<td>PASS<td>{"similarParts": 1}</table></div>
+<p><code>message</code>：「IC-000004 與 IC-000002 相似，皆已說明或放行」</p></li>
+<li><h3>18:22:50.857　品保 qa 核准，用程式結果判斷第 4 關</h3><p>第 4 關的條件是 <code>similarParts &gt; 0</code>。實際值是 1，條件成立，所以啟動並通知 doc。單據目前就停在這裡，等 doc 簽核。</p></li>
+</ol>
+<h2>同一套流程，三種走法</h2>
+<p>第 1 到 3 筆用同一個程式，差別只在查到的資料。第 4 筆是另一個內建程式 BOM_CHECK。</p>
+<div class="scroll"><table class="w"><tr><th>單據<th>程式查到什麼<th>result / output<th>接下來
+<tr><td>IC-202612-0006<br>壁掛支架組<td>沒有相似零件<td>PASS<br>{"similarParts": 0}<td>0 不大於 0，第 4 關 SKIPPED，單據已發行
+<tr><td>IC-202612-0007<br>防水感測器<td>1 個相似，已填理由<td>PASS<br>{"similarParts": 1}<td>第 4 關啟動，等 doc 簽核
+<tr><td>IC-202612-0008<br>壓電蜂鳴器<td>1 個相似，沒填理由<td>RETURN<br>{}<td>第 2 關起全部 STOPPED，單據退回草稿，通知 rd
+<tr><td>BA-202612-0005<br>壁掛支架組 BOM<td>自製零件 CAS-000003 沒有 BOM<td>PASS<br>{"missingBoms": 1}<td>1 大於 0，「缺少 BOM 確認」啟動，等 mfg 簽核</table></div>
+<p style="margin-top:16px">IC-202612-0008 正好說明為什麼要在簽核中途再檢查：單據 18:22:51.349 送簽，相似的 ELE-000008 到 18:22:51.562 才建立。送簽當下查不到，由程式關卡攔了下來。</p>
+<h2>自己查查看</h2>
+<p>在 pgAdmin 對 freeplm 資料庫執行，只會讀取資料。換掉單號就能看其他單據。</p>
+<pre>SELECT s.step_no, s.name, s.kind, s.status AS step_status, s.note,
+       c.status AS call_status, c.result, c.output, c.message, c.request
+FROM form f
+JOIN approval_instance i ON i.form_id = f.id
+JOIN approval_step s     ON s.instance_id = i.id
+LEFT JOIN program_call c ON c.step_id = s.id
+WHERE f.form_number = 'IC-202612-0007'
+ORDER BY i.round_no, s.step_no, c.id;</pre>
+
+</main></body></html>
